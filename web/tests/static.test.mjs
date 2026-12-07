@@ -66,6 +66,17 @@ const server = await startServer(router);
   assert.match(r.body, /console\.log/);
   console.log("✓ static: dist assets are served directly");
 }
+// Test 4b (regression): a missing build asset must 404, never get the SPA
+// fallback's HTML. Serving index.html for a font/script URL made broken font
+// references look like 200 successes and fail only at decode time.
+{
+  for (const p of ["/assets/missing.woff2", "/branding/missing.svg"]) {
+    const r = await get(server, p);
+    assert.strictEqual(r.status, 404, `${p} must 404, not fall back to index.html`);
+    assert.doesNotMatch(r.body, /SPA-SHARED-SENTINEL/);
+  }
+  console.log("✓ static: missing /assets and /branding files 404 instead of SPA fallback");
+}
 server.close();
 
 // ── dist absent: placeholder mode ────────────────────────────────────────────

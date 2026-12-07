@@ -25,7 +25,7 @@ Evidence: file inventory + line counts, `docs/codebase/.codebase-scan.txt` (chur
 - **N-06** `verify_format` discovers ffprobe through `FFMPEG_PATH`; covered by `test_ffprobe_bin_falls_back_to_ffmpeg_path`.
 - **N-07** client result guards reject late results for `completed`/`failed`/`cancelled` rows (`src/hooks/useEngineEvents.ts`).
 - **N-08** `trim_start` without `trim_end` returns 400 (`web/tests/routes.test.mjs`).
-- **N-10** smoke tests assert the CSP header and connect-src sources in CI (`test-smoke.mjs`).
+- **N-10** smoke tests assert the CSP header and connect-src sources in CI (`scripts/smoke.mjs`).
 - Native cancellation recovery: `activeJobsSnapshotAvailable` distinguishes a failed snapshot from a confirmed empty one; reliable snapshots resolve missed cancellation events to `Unknown`, and still-active cancelling jobs return to an actionable state.
 
 ## Security posture

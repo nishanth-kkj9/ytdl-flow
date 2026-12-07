@@ -1,6 +1,6 @@
 # ARCHITECTURE
 
-Evidence: `web/server.mjs`, `web/services/engineManager.mjs`, `web/eventBus.mjs`, `web/routes/*.mjs`, `python-engine/ipc_main.py`, `python-engine/engine.py`, `src/api/transport.ts`, `src/hooks/useEngineEvents.ts`, `src/stores/downloadStore.ts`, `docs/architecture.md`.
+Evidence: `web/server.mjs`, `web/services/engineManager.mjs`, `web/lib/eventBus.mjs`, `web/routes/*.mjs`, `python-engine/ipc_main.py`, `python-engine/engine.py`, `src/api/transport.ts`, `src/hooks/useEngineEvents.ts`, `src/stores/downloadStore.ts`, `docs/architecture.md`.
 
 ## Organization: layered three-tier
 

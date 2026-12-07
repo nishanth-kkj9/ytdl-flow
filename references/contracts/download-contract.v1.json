@@ -1,0 +1,93 @@
+{
+  "description": "Golden download wire contract shared by every layer. events are the engine's NDJSON messages relayed over WebSocket to both clients (React useEngineEvents and WinUI EngineEventClient). history_record is what the Node server persists and returns from GET /api/history, consumed by the React HistoryItem type and the WinUI DownloadHistoryRecord model. A test in each layer pins this file, so a rename or dropped field fails a suite instead of silently breaking progress, results, or history rows.",
+  "events": {
+    "download_started": {
+      "type": "download_started",
+      "id": "contract-dl-0001"
+    },
+    "progress": {
+      "type": "progress",
+      "id": "contract-dl-0001",
+      "status": "downloading",
+      "downloaded": 524288,
+      "total": 1234567,
+      "speed": 1048576.0,
+      "filename": "Contract Fixture Title.mp3"
+    },
+    "download_retry": {
+      "type": "download_retry",
+      "id": "contract-dl-0001",
+      "attempt": 1,
+      "delay_seconds": 2.0,
+      "error": "HTTP Error 429: Too Many Requests"
+    },
+    "result": {
+      "type": "result",
+      "id": "contract-dl-0001",
+      "success": true,
+      "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      "title": "Contract Fixture Title",
+      "uploader": "Fixture Uploader",
+      "filepath": "downloads\\Contract Fixture Title.mp3",
+      "filename": "Contract Fixture Title.mp3",
+      "fmt": "mp3",
+      "file_size": 1234567,
+      "duration": 212.5,
+      "video_id": "dQw4w9WgXcQ",
+      "avg_speed": 1048576.0,
+      "peak_speed": 2097152.0,
+      "elapsed": 12.5,
+      "bitrate": 192,
+      "thumbnail_ok": true,
+      "format_ok": true,
+      "error": "",
+      "error_type": "",
+      "metadata_fields": {
+        "title": "Contract Fixture Title"
+      },
+      "metadata_verify": {
+        "title": true
+      },
+      "metadata_engine": "mutagen",
+      "metadata_container": "MP3",
+      "metadata_cover_art": true,
+      "warnings": ""
+    },
+    "cancelled": {
+      "type": "cancelled",
+      "id": "contract-dl-0001"
+    },
+    "error": {
+      "type": "error",
+      "id": "contract-dl-0002",
+      "error_type": "BotDetectionError",
+      "error": "Sign in to confirm you're not a bot"
+    },
+    "probe_result": {
+      "type": "probe_result",
+      "id": "contract-probe-0001",
+      "success": true,
+      "info": {
+        "id": "dQw4w9WgXcQ",
+        "title": "Contract Fixture Title",
+        "uploader": "Fixture Uploader",
+        "duration": 212.5,
+        "thumbnail": "https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg",
+        "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        "description": "Contract fixture description."
+      }
+    }
+  },
+  "history_record": {
+    "id": "contract-dl-0001",
+    "title": "Contract Fixture Title",
+    "fmt": "mp3",
+    "size": "1234567",
+    "duration": "212.5",
+    "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+    "downloaded_at": "2026-01-02T03:04:05.000Z",
+    "filepath": "downloads\\Contract Fixture Title.mp3",
+    "type": "audio",
+    "status": "completed"
+  }
+}

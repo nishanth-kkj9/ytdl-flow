@@ -4,7 +4,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { WebSocket, WebSocketServer } from "ws";
 import { config, allowedHostsFor } from "./config.mjs";
-import { EventBus } from "./eventBus.mjs";
+import { EventBus } from "./lib/eventBus.mjs";
 import { EngineManager } from "./services/engineManager.mjs";
 import { historyService } from "./services/historyService.mjs";
 import { attachHistoryPersistence } from "./services/historyPersistence.mjs";

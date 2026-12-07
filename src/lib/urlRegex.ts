@@ -1,4 +1,4 @@
-// UI-only copy of the server-side allowlist in web/validate.mjs
+// UI-only copy of the server-side allowlist in web/lib/validate.mjs
 // (YOUTUBE_REGEX), which is the authoritative enforcement point (the server
 // rejects non-YouTube URLs with a 400 regardless of what this copy allows).
 // src/urlRegex.test.ts pins both patterns to the same fixture set — update

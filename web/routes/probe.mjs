@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { randomUUID } from "node:crypto";
-import { isYouTubeUrl } from "../validate.mjs";
+import { isYouTubeUrl } from "../lib/validate.mjs";
 
 /**
  * probe.mjs — POST /api/probe

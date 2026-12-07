@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { randomUUID } from "node:crypto";
 import { config } from "../config.mjs";
-import { isYouTubeUrl, parseTimestamp } from "../validate.mjs";
+import { isYouTubeUrl, parseTimestamp } from "../lib/validate.mjs";
 
 /**
  * download.mjs — POST /api/download, POST /api/download/cancel

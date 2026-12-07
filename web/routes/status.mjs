@@ -57,7 +57,7 @@ export function statusRouter(engineManager) {
       uptimeSeconds: Math.floor(process.uptime()),
       engineReady,
       downloadDir: config.downloadsDir,
-      // Data dir holding history.json — lets test-smoke.mjs verify the
+      // Data dir holding history.json — lets scripts/smoke.mjs verify the
       // SERVER's isolation (not its own env) before a destructive DELETE.
       // Safe to expose: the Host/Origin allowlists keep this localhost-only.
       dataDir: config.dataDir,

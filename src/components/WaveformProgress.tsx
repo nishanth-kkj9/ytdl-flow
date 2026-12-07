@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { useDownloadStore } from "../stores/downloadStore";
 import type { DownloadItem } from "../types";
-import { fmtSize } from "../utils";
+import { fmtSize } from "../lib/utils";
 
 function eta(downloaded: number, total: number, speed: number): string | null {
   if (speed <= 0 || downloaded >= total) return null;

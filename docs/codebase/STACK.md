@@ -41,6 +41,6 @@ None. No `Dockerfile`, `compose`, K8s, Vagrant detected (scan confirms). Localho
 | root `package.json` | `dev` / `dev:all` | `vite` / `node scripts/dev-all.mjs` |
 | root | `build` | `tsc && vite build` |
 | root | `server` | `cd web && node server.mjs` |
-| root | `lint` / `test` / `test:smoke` | `eslint src` / `vitest run` / `node test-smoke.mjs` |
+| root | `lint` / `test` / `test:smoke` | `eslint src` / `vitest run` / `node scripts/smoke.mjs` |
 | `web/package.json` | `start` / `dev` / `test` | `node server.mjs` / `node --watch server.mjs` / `node --test tests/*.test.mjs` |
 | engine | tests | `python -m pytest tests -v` (from `python-engine/`) |

@@ -3,6 +3,7 @@
 These guard against regressions of the P0 scope bug and ensure the
 engine can always be instantiated and configured.
 """
+
 import os
 import sys
 
@@ -54,14 +55,18 @@ def test_ffmpeg_subprocess_is_terminated_when_download_is_cancelled():
     finally:
         cancel_timer.cancel()
 
-    assert time.monotonic() - started < 3, "cancellation must not wait for the FFmpeg subprocess to finish"
+    assert time.monotonic() - started < 3, (
+        "cancellation must not wait for the FFmpeg subprocess to finish"
+    )
 
 
 def test_cancelled_output_cleanup_only_removes_new_files_inside_download_dir(tmp_path):
     import threading
     import time
 
-    engine = AudioDownloadEngine(output_dir=str(tmp_path), cancel_event=threading.Event())
+    engine = AudioDownloadEngine(
+        output_dir=str(tmp_path), cancel_event=threading.Event()
+    )
     engine._download_started = time.time() - 1
     generated_output = tmp_path / "incomplete.mp3"
     generated_output.write_bytes(b"partial")
@@ -70,14 +75,47 @@ def test_cancelled_output_cleanup_only_removes_new_files_inside_download_dir(tmp
 
     engine._remove_cancelled_download_file(str(generated_output), "test output")
     assert not generated_output.exists()
-    engine._remove_cancelled_download_file(str(downloaded_intermediate), "test intermediate")
+    engine._remove_cancelled_download_file(
+        str(downloaded_intermediate), "test intermediate"
+    )
     assert not downloaded_intermediate.exists()
 
     existing_output = tmp_path / "existing.mp3"
     existing_output.write_bytes(b"keep")
     engine._download_started = time.time() + 10
     engine._remove_cancelled_download_file(str(existing_output), "test output")
-    assert existing_output.exists(), "cancellation cleanup must not remove pre-existing output"
+    assert existing_output.exists(), (
+        "cancellation cleanup must not remove pre-existing output"
+    )
+
+
+def test_downloading_hook_records_partial_file_for_cancel_cleanup(tmp_path):
+    import threading
+    import time
+
+    part = tmp_path / "song.webm.part"
+    part.write_bytes(b"x" * 1024)
+    engine = AudioDownloadEngine(
+        output_dir=str(tmp_path),
+        cancel_event=threading.Event(),
+        progress_cb=lambda *args: None,
+    )
+    engine._download_started = time.time() - 1
+    engine._hook(
+        {
+            "status": "downloading",
+            "filename": str(tmp_path / "song.mp3"),
+            "tmpfilename": str(part),
+            "downloaded_bytes": 1024,
+            "total_bytes": 2048,
+        }
+    )
+
+    assert engine._hook_source_filepath == str(part)
+    engine._remove_cancelled_download_file(
+        engine._hook_source_filepath, "cancelled download intermediate"
+    )
+    assert not part.exists(), "cancel cleanup must delete the in-flight .part file"
 
 
 def test_default_config():
@@ -112,6 +150,7 @@ def test_safe_thumbnail_domains():
 
 
 # ── _merge_missing_info (audio-retry info restoration) ────────────────────────
+
 
 def test_merge_missing_info_fills_gaps_from_first_attempt():
     """Regression: mobile-player-client extractions omit uploader/webpage_url —
@@ -154,6 +193,7 @@ def test_merge_missing_info_none_fallback_is_noop():
 
 # ── Audio format selection (single-download regression) ───────────────────────
 
+
 def test_bot_fix_pacing_and_no_forced_client():
     """Bot-check fix must pace requests and keep the default client merge."""
     AudioDownloadEngine._reset_cookies_cache()
@@ -176,6 +216,7 @@ def test_bot_fix_pacing_and_no_forced_client():
 def test_bot_fix_cookie_file_env(tmp_path):
     """YTDL_COOKIES_FILE must map to yt-dlp's cookiefile opt."""
     import os
+
     jar = tmp_path / "cookies.txt"
     jar.write_text("# Netscape HTTP Cookie File\n")
     AudioDownloadEngine._reset_cookies_cache()
@@ -194,6 +235,7 @@ def test_bot_fix_cookie_file_env(tmp_path):
 def test_bot_fix_cookie_cache_tracks_env_change(tmp_path):
     """Stale cookie cache must not survive an env change (no restart trap)."""
     import os
+
     jar = tmp_path / "cookies.txt"
     jar.write_text("# Netscape HTTP Cookie File\n")
     AudioDownloadEngine._reset_cookies_cache()
@@ -214,6 +256,7 @@ def test_bot_fix_cookie_cache_tracks_env_change(tmp_path):
 def test_bot_fix_hint_mentions_cookies():
     """The bot-check hint must tell the user about cookie auth."""
     from engine import bot_fix_hint
+
     hint = bot_fix_hint()
     assert "YTDL_COOKIES_FILE" in hint
 
@@ -221,6 +264,7 @@ def test_bot_fix_hint_mentions_cookies():
 def test_bot_classifier_true_bot_signals():
     """Genuine bot-check messages must fail fast (not burn retries)."""
     from engine import is_bot_detection_error
+
     assert is_bot_detection_error(
         "ERROR: [youtube] abc: Sign in to confirm you're not a bot."
     )
@@ -230,6 +274,7 @@ def test_bot_classifier_true_bot_signals():
 def test_bot_classifier_no_false_positives():
     """Age-gates and transient blips must NOT fail fast (keep retries)."""
     from engine import is_bot_detection_error
+
     # Age verification is a per-video gate, not an IP bot-check.
     assert not is_bot_detection_error("Sign in to confirm your age")
     # Transient networking blips keep the exponential-backoff path.
@@ -240,6 +285,7 @@ def test_bot_classifier_no_false_positives():
 def test_bot_fix_invalid_browser_warns_and_skips():
     """An unsupported YTDL_COOKIES_BROWSER must not reach yt-dlp."""
     import os
+
     AudioDownloadEngine._reset_cookies_cache()
     old = os.environ.get("YTDL_COOKIES_BROWSER")
     os.environ.pop("YTDL_COOKIES_FILE", None)
@@ -257,13 +303,16 @@ def test_bot_fix_invalid_browser_warns_and_skips():
 def test_bot_fix_valid_browser_passes_through():
     """A supported browser must map to yt-dlp's cookiesfrombrowser tuple."""
     import os
+
     AudioDownloadEngine._reset_cookies_cache()
     old_file = os.environ.get("YTDL_COOKIES_FILE")
     old_browser = os.environ.get("YTDL_COOKIES_BROWSER")
     os.environ.pop("YTDL_COOKIES_FILE", None)
     os.environ["YTDL_COOKIES_BROWSER"] = "Chrome"
     try:
-        assert AudioDownloadEngine._find_cookies() == {"cookiesfrombrowser": ("chrome",)}
+        assert AudioDownloadEngine._find_cookies() == {
+            "cookiesfrombrowser": ("chrome",)
+        }
         assert AudioDownloadEngine.cookie_status() == {
             "configured": True,
             "source": "browser",
@@ -281,6 +330,7 @@ def test_bot_fix_valid_browser_passes_through():
 def test_bot_fix_cookie_status_reports_source_only(tmp_path):
     """cookie_status must report source, never contents."""
     import os
+
     jar = tmp_path / "cookies.txt"
     jar.write_text("# Netscape HTTP Cookie File\n")
     AudioDownloadEngine._reset_cookies_cache()
@@ -308,7 +358,9 @@ def test_bot_fix_subtitle_sleep_key_is_valid():
             opts = engine._build_opts()
         except RuntimeError:
             return
-        assert "sleep_subtitles" not in opts, "invalid key — must be sleep_interval_subtitles"
+        assert "sleep_subtitles" not in opts, (
+            "invalid key — must be sleep_interval_subtitles"
+        )
         assert opts.get("sleep_interval_subtitles", 0) >= 1
     finally:
         AudioDownloadEngine._reset_cookies_cache()
@@ -334,6 +386,7 @@ def test_audio_format_selector_is_audio_only():
     # An unneeded Android UA override is the same trap — drop it too.
     assert "http_headers" not in opts
 
+
 def test_video_format_selector_still_uses_separate_streams():
     """Video mode must keep its DASH selector (bestvideo+bestaudio) untouched."""
     for q in VIDEO_QUALITY_PRESETS.values():
@@ -342,6 +395,7 @@ def test_video_format_selector_still_uses_separate_streams():
 
 
 # ── MP3 metadata verification (COMM frame-key regression) ─────────────────────
+
 
 def test_verify_metadata_mp3_comment_uses_getall(tmp_path):
     """Regression: COMM is a uniquely-keyed ID3 frame ('COMM:desc:lang'), so
@@ -361,7 +415,12 @@ def test_verify_metadata_mp3_comment_uses_getall(tmp_path):
     tags.add(COMM(encoding=3, lang="eng", desc="Comment", text="https://example.com"))
     tags.save(p, v2_version=3)
 
-    meta = Metadata(title="T", artist="A", upload_date="2026-08-28", webpage_url="https://example.com")
+    meta = Metadata(
+        title="T",
+        artist="A",
+        upload_date="2026-08-28",
+        webpage_url="https://example.com",
+    )
     result = verify_metadata(p, meta)
     assert result["comment"] is True, result
     assert not _is_safe_thumbnail_url("http://127.0.0.1:8000/evil.jpg")
@@ -406,20 +465,21 @@ def test_download_options_secure_by_default():
     from unittest.mock import patch
 
     engine = AudioDownloadEngine()
-    with patch.object(engine, "_ffmpeg_bin", "/usr/bin/ffmpeg"), \
-         patch.object(engine, "_ffmpeg_dir", "/usr/bin"), \
-         patch.object(engine, "_deno_bin", None):
+    with (
+        patch.object(engine, "_ffmpeg_bin", "/usr/bin/ffmpeg"),
+        patch.object(engine, "_ffmpeg_dir", "/usr/bin"),
+        patch.object(engine, "_deno_bin", None),
+    ):
         opts = engine._build_opts()
 
     assert "nocheckcertificate" not in opts, (
         "_build_opts() must not set nocheckcertificate"
     )
-    assert "prefer_insecure" not in opts, (
-        "_build_opts() must not set prefer_insecure"
-    )
+    assert "prefer_insecure" not in opts, "_build_opts() must not set prefer_insecure"
 
 
 # ── Automatic retry visibility (download_retry event plumbing) ────────────────
+
 
 def test_download_retry_cb_notified_on_retry(monkeypatch):
     """Regression: automatic retries inside download() must be surfaced via
@@ -477,7 +537,10 @@ def test_download_retry_cb_not_called_without_retries(monkeypatch):
 
 # ── Concurrent filepath resolution (BUG-01 verification gate) ────────────────
 
-def test_resolve_filepath_prefers_requested_download_path_over_shared_dir_mtime(tmp_path):
+
+def test_resolve_filepath_prefers_requested_download_path_over_shared_dir_mtime(
+    tmp_path,
+):
     """BUG-01 verification + regression lock (two phases).
 
     Phase 1 (verification gate): with requested_downloads absent and
@@ -511,55 +574,82 @@ def test_resolve_filepath_prefers_requested_download_path_over_shared_dir_mtime(
 
     # Phase 2 (corrected behavior): the deterministic
     # requested_downloads[].filepath is preferred ahead of the scan.
-    resolved = engine._resolve_filepath({
-        **info,
-        "requested_downloads": [{"filepath": str(own)}],
-    })
+    resolved = engine._resolve_filepath(
+        {
+            **info,
+            "requested_downloads": [{"filepath": str(own)}],
+        }
+    )
 
     assert resolved == str(own)
 
 
 # ── Retry strategy failure classification (TEST-01) ──────────────────────────
 
+
 def test_retry_strategy_rejects_non_retryable_errors_and_caps_backoff():
     strategy = RetryStrategy(max_retries=3, initial_delay=2, max_delay=5, backoff=2)
     # A generic (non-classified) error is retryable while the budget lasts.
     assert strategy.should_retry(RuntimeError("temporary network error"))
-    for message in ("cancelled", "not a YouTube URL", "is not a valid URL", "ffmpeg missing"):
+    for message in (
+        "cancelled",
+        "not a YouTube URL",
+        "is not a valid URL",
+        "ffmpeg missing",
+    ):
         assert not strategy.should_retry(RuntimeError(message))
-    assert [strategy.next_delay(), strategy.next_delay(), strategy.next_delay()] == [2, 4, 5]
+    assert [strategy.next_delay(), strategy.next_delay(), strategy.next_delay()] == [
+        2,
+        4,
+        5,
+    ]
     # Back-off ceiling reached and retry budget exhausted: no further retries.
     assert not strategy.should_retry(RuntimeError("temporary network error"))
 
 
 def test_bot_classifier_excludes_age_gate():
     from engine import is_bot_detection_error
-    assert is_bot_detection_error("Sign in to confirm your age to watch this video") is False
+
+    assert (
+        is_bot_detection_error("Sign in to confirm your age to watch this video")
+        is False
+    )
     assert is_bot_detection_error("Please confirm your age") is False
 
 
 def test_bot_classifier_keeps_ip_check():
     from engine import is_bot_detection_error
+
     assert is_bot_detection_error("Sign in to confirm you're not a bot") is True
     assert is_bot_detection_error("HTTP Error 429: Too Many Requests") is True
 
 
 def test_transient_rate_limit_stays_retryable():
     from engine import RetryStrategy
+
     r = RetryStrategy(max_retries=3, initial_delay=0.01)
     assert r.should_retry(RuntimeError("temporary rate limited, retry later")) is True
 
 
 def test_cookie_opts_reach_download_opts(tmp_path, monkeypatch):
     import engine as eng_mod
+
     jar = tmp_path / "cookies.txt"
-    jar.write_text("# Netscape HTTP Cookie File\n.youtube.com\tTRUE\t/\tTRUE\t0\tSID\tabc\n")
+    jar.write_text(
+        "# Netscape HTTP Cookie File\n.youtube.com\tTRUE\t/\tTRUE\t0\tSID\tabc\n"
+    )
     monkeypatch.setenv("YTDL_COOKIES_FILE", str(jar))
     monkeypatch.delenv("FFMPEG_PATH", raising=False)
     monkeypatch.setattr(
         eng_mod.AudioDownloadEngine,
         "_find_ffmpeg",
-        staticmethod(lambda: (str(tmp_path), str(tmp_path / "ffmpeg.exe"), str(tmp_path / "ffprobe.exe"))),
+        staticmethod(
+            lambda: (
+                str(tmp_path),
+                str(tmp_path / "ffmpeg.exe"),
+                str(tmp_path / "ffprobe.exe"),
+            )
+        ),
     )
     eng_mod.AudioDownloadEngine._reset_cookies_cache()
     try:
@@ -572,10 +662,12 @@ def test_cookie_opts_reach_download_opts(tmp_path, monkeypatch):
 
 # ── Probe absolute deadline (N-09) ───────────────────────────────────────────
 
+
 def test_probe_does_not_start_extraction_after_deadline(monkeypatch):
     """An expired deadline must short-circuit before touching yt-dlp."""
     import time
     import engine as eng_mod
+
     constructed = {"count": 0}
 
     class ExplodingYDL:

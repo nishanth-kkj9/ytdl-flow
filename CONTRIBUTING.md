@@ -95,7 +95,7 @@ cd web && node tests/cancelRateLimit.test.mjs
 cd python-engine && python -m pytest tests -v
 
 # Integration smoke test (requires running server)
-node test-smoke.mjs
+node scripts/smoke.mjs
 ```
 
 All tests must pass before submitting a pull request.

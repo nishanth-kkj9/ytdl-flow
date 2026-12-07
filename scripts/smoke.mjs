@@ -17,7 +17,7 @@ if (process.env.YTDL_INTEGRATION === "1") {
 
 async function run() {
   // P2-38: derive the port from the environment instead of hardcoding 3000,
-  // so `PORT=4000 node test-smoke.mjs` tests the server the operator runs.
+  // so `PORT=4000 node scripts/smoke.mjs` tests the server the operator runs.
   const port = Number(process.env.PORT || 3000);
   const base = `http://127.0.0.1:${port}`;
   console.log("Running automated smoke tests...");

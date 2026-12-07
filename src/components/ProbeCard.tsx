@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { FormatInfo, ProbeInfo } from "../types";
-import { fmtSize, fmtDuration, isSafeThumbnail } from "../utils";
+import { fmtSize, fmtDuration, isSafeThumbnail } from "../lib/utils";
 
 // One shared column order for BOTH row types so the list reads as a table:
 //   ID · Ext · Quality · Info · Codec · Size

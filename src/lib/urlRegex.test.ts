@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-// Frontend copy lives in src/components/urlRegex.ts so tests import the real
+// Frontend copy lives in src/lib/urlRegex.ts so tests import the real
 // pattern instead of a third copy.
-import { YOUTUBE_REGEX as FRONTEND_REGEX } from "./components/urlRegex";
-import { isYouTubeUrl } from "../web/validate.mjs";
+import { YOUTUBE_REGEX as FRONTEND_REGEX } from "./urlRegex";
+import { isYouTubeUrl } from "../../web/lib/validate.mjs";
 
 const ACCEPT = [
   "https://www.youtube.com/watch?v=dQw4w9WgXcQ",

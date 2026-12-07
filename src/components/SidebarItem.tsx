@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { openPath } from "../api/transport";
 import { useDownloadStore } from "../stores/downloadStore";
 import { DownloadItem, HistoryItem } from "../types";
-import { isSafeThumbnail } from "../utils";
+import { isSafeThumbnail } from "../lib/utils";
 
 interface SidebarItemProps {
   item: DownloadItem | HistoryItem;

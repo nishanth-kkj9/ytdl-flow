@@ -20,4 +20,8 @@
   <ItemGroup>
     <ProjectReference Include="..\YtdlFlow.Desktop\YtdlFlow.Desktop.csproj" />
   </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\..\..\references\contracts\download-contract.v1.json" Link="contracts\download-contract.v1.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

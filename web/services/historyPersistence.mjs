@@ -1,4 +1,4 @@
-import { sanitizeHistoryRecord } from "../validate.mjs";
+import { sanitizeHistoryRecord } from "../lib/validate.mjs";
 
 /**
  * historyPersistence.mjs — server-side download history writer (F-01).

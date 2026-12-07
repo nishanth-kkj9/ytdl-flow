@@ -7,9 +7,21 @@ import { config } from "../config.mjs";
 // broadcast. A corrupted engine dumping one huge line used to be fully
 // buffered by readline and then fan-out to every connected browser.
 const MAX_ENGINE_LINE = 1_000_000; // 1 MB
-function clampEngineLine(line) {
-  return line.length > MAX_ENGINE_LINE
-    ? `${line.slice(0, MAX_ENGINE_LINE)}… [truncated ${line.length - MAX_ENGINE_LINE} chars]`
+// stderr and unparseable stdout are log text, not protocol. Keep enough to be
+// useful in the log panel without relaying a megabyte to every browser.
+const MAX_LOG_LINE = 4_000;
+
+// A run shorter than this is treated as flapping, not as recovery, so a
+// crash-looping engine still exhausts engineMaxRestarts instead of resetting
+// its budget on every short-lived spawn.
+const STABLE_UPTIME_MS = 30_000;
+const RESTART_BASE_DELAY_MS = 500;
+// Cap keeps the retry ladder bounded while still giving a failing engine
+// time to recover from e.g. a transient resource shortage.
+const RESTART_MAX_DELAY_MS = 30_000;
+function clampLogLine(line) {
+  return line.length > MAX_LOG_LINE
+    ? `${line.slice(0, MAX_LOG_LINE)}… [truncated ${line.length - MAX_LOG_LINE} chars]`
     : line;
 }
 
@@ -36,6 +48,9 @@ export class EngineManager {
     this.restartAttempts = 0;
     this.ready = false;
     this.fatalError = false;
+    // Monotonic-ish wall time of the last engine_ready, used to decide whether
+    // the previous run was stable enough to reset the restart budget.
+    this.readySince = null;
     this.pendingCommands = [];
     // Cap the pending queue so a burst of commands (or a long engine outage)
     // cannot grow memory unboundedly (mirrors the history 100-record cap).
@@ -154,14 +169,26 @@ export class EngineManager {
 
     const stdout = readline.createInterface({ input: child.stdout });
     stdout.on("line", (rawLine) => {
-      const line = clampEngineLine(rawLine);
-      const trimmed = line.trim();
+      const trimmed = rawLine.trim();
       if (!trimmed) return;
+      // NDJSON is exactly one message per line. An oversized line cannot be a
+      // valid protocol message, so drop it and report only its size — the old
+      // path parsed the truncated prefix, failed, and broadcast ~1 MB of
+      // garbage to every connected browser as an engine_log line.
+      if (rawLine.length > MAX_ENGINE_LINE) {
+        this.bus.emit("engine_log", {
+          type: "engine_log",
+          message:
+            `Engine emitted an oversized NDJSON line (${rawLine.length} chars, ` +
+            `limit ${MAX_ENGINE_LINE}) — dropped as protocol corruption.`,
+        });
+        return;
+      }
       let msg;
       try {
         msg = JSON.parse(trimmed);
       } catch {
-        this.bus.emit("engine_log", { type: "engine_log", message: trimmed });
+        this.bus.emit("engine_log", { type: "engine_log", message: clampLogLine(trimmed) });
         return;
       }
       this.handleEngineMessage(msg);
@@ -169,7 +196,7 @@ export class EngineManager {
 
     const stderr = readline.createInterface({ input: child.stderr });
     stderr.on("line", (rawLine) => {
-      const trimmed = clampEngineLine(rawLine).trim();
+      const trimmed = clampLogLine(rawLine).trim();
       if (trimmed) {
         this.bus.emit("engine_log", { type: "engine_log", message: trimmed });
       }
@@ -177,6 +204,7 @@ export class EngineManager {
 
     child.on("error", (err) => {
       this.ready = false;
+      this.readySince = null;
       this.child = null;
       this.stdin = null;
       this.readyTools = null; // PR-03: no stale tools for a spawn failure
@@ -214,31 +242,37 @@ export class EngineManager {
     if (this.stopping) {
       return;
     }
-    if (code !== 0) {
-      // Terminal events for downloads the engine never finished — without
-      // these, browsers that reconnect after the crash see an empty jobs
-      // snapshot and their queue items stay "downloading" forever.
-      if (this.activeDownloadIds.size > 0) {
-        for (const id of this.activeDownloadIds) {
-          this.bus.emit("error", {
-            type: "error",
-            id,
-            error_type: "EngineCrashed",
-            error: "Engine crashed during download — please retry.",
-          });
-        }
-        this.activeDownloadIds.clear();
-      }
-      this.bus.emit("engine_crashed", { exit_code: code, signal });
-      this.maybeRestart();
+    // Any other exit means the engine is gone, even with code 0 (an engine
+    // that exits on its own has not stopped serving this process).
+    // Only a run that stayed up past the stable window earns a fresh budget;
+    // a flapping engine keeps accumulating attempts.
+    if (this.readySince !== null && Date.now() - this.readySince >= STABLE_UPTIME_MS) {
+      this.restartAttempts = 0;
     }
+    this.readySince = null;
+    // Terminal events for downloads the engine never finished — without
+    // these, browsers that reconnect after the crash see an empty jobs
+    // snapshot and their queue items stay "downloading" forever.
+    if (this.activeDownloadIds.size > 0) {
+      for (const id of this.activeDownloadIds) {
+        this.bus.emit("error", {
+          type: "error",
+          id,
+          error_type: "EngineCrashed",
+          error: "Engine crashed during download — please retry.",
+        });
+      }
+      this.activeDownloadIds.clear();
+    }
+    this.bus.emit("engine_crashed", { exit_code: code, signal });
+    this.maybeRestart();
   }
 
   handleEngineMessage(msg) {
     switch (msg.type) {
       case "engine_ready":
         this.ready = true;
-        this.restartAttempts = 0;
+        this.readySince = Date.now();
         // IPC protocol versioning: warn loudly on a mismatch so a stale
         // Python engine behind a newer server is diagnosable instead of
         // producing subtle wire-shape failures. Legacy engines that omit
@@ -333,11 +367,17 @@ export class EngineManager {
       return;
     }
     this.restartAttempts += 1;
-    console.warn(`Engine exited unexpectedly — restarting (${this.restartAttempts}/${this.config.engineMaxRestarts})`);
+    const delay = Math.min(
+      RESTART_BASE_DELAY_MS * 2 ** (this.restartAttempts - 1),
+      RESTART_MAX_DELAY_MS,
+    );
+    console.warn(
+      `Engine exited unexpectedly — restarting (${this.restartAttempts}/${this.config.engineMaxRestarts}) in ${delay}ms`,
+    );
     this.restartTimer = setTimeout(() => {
       this.restartTimer = null;
       this.spawn();
-    }, 500);
+    }, delay);
   }
 
   sendCommand(command) {
@@ -361,10 +401,6 @@ export class EngineManager {
         return;
       }
     }
-    // Track downloads handed to the engine (see activeDownloadIds docs).
-    if (command.cmd === "download" && command.id) {
-      this.activeDownloadIds.add(String(command.id));
-    }
     // Bound the pending queue — reject new commands if the engine is down and
     // the backlog is already large, so a burst cannot grow memory unboundedly.
     if (!this.stdin || this.stdin.destroyed) {
@@ -374,6 +410,12 @@ export class EngineManager {
       // Queue the command — the engine may still be starting up.
       this.pendingCommands.push(command);
       return;
+    }
+    // Track downloads handed to the engine (see activeDownloadIds docs). Only
+    // a command that actually reached the engine counts: a rejected or still
+    // queued download must not report a phantom crash failure later.
+    if (command.cmd === "download" && command.id) {
+      this.activeDownloadIds.add(String(command.id));
     }
     this._writeCommand(command);
   }

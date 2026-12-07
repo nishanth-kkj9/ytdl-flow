@@ -86,7 +86,7 @@ file reviewed and accepted with rationale below.
 | `.github/workflows/release.yml` | ✅ | Tag-triggered, curated archive (no `node_modules`/`data/`), release assets. |
 | `.github/dependabot.yml` | ✅ | Weekly npm ×2 + pip. |
 | `scripts/dev-all.mjs` | ✅ | Port pre-flight, output tagging, kill-on-exit. |
-| `test-smoke.mjs` | ✅ | Health/status/history/rebind + gated destructive/integration steps. |
+| `scripts/smoke.mjs` | ✅ | Health/status/history/rebind + gated destructive/integration steps. |
 | Tests (all suites) | ✅ | 54 frontend · 12 web suites · 29 pytest · smoke — green at head. |
 | `README.md`, `docs/codebase/*`, `plans/*`, `web/TODO.md` | ✅ | Accurate with the post-fix behavior. |
 

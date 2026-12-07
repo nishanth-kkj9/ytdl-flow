@@ -9,12 +9,21 @@ import { config } from "../config.mjs";
  * SQLite, Postgres, or anything else, implement the same interface
  * (init / loadHistory / saveRecord / clear) and export it here.
  */
+// History is capped so the JSON file cannot grow without bound. Records pushed
+// past the cap are MOVED to a sidecar archive instead of being deleted — the
+// cap used to silently destroy the oldest downloads (live testing lost 5 real
+// records that way). The archive is bounded too, so growth stays controlled.
+const MAX_RECORDS = 100;
+const MAX_ARCHIVED = 1000;
+
 // Export the class too so tests can instantiate isolated instances
 // (the singleton below is bound to the real config path).
 export class JsonHistoryService {
   constructor(filePath) {
     this.file = filePath;
+    this.archiveFile = `${filePath}.archive.json`;
     this.records = [];
+    this.archived = [];
     // Serialize read-modify-write cycles so concurrent saveRecord calls cannot
     // clobber each other's writes (last-write-wins over the whole file).
     this._writeQueue = Promise.resolve();
@@ -44,6 +53,15 @@ export class JsonHistoryService {
       }
       this.records = [];
     }
+    try {
+      const raw = await fs.readFile(this.archiveFile, "utf8");
+      const data = JSON.parse(raw);
+      this.archived = Array.isArray(data) ? data : [];
+    } catch {
+      // Missing or unreadable archive only affects recoverability of records
+      // already past the cap — never block startup over it.
+      this.archived = [];
+    }
     return this;
   }
 
@@ -68,6 +86,27 @@ export class JsonHistoryService {
     await fs.rename(tmp, this.file);
   }
 
+  /**
+   * Move records that the cap would otherwise delete into the sidecar
+   * archive (newest first, bounded by MAX_ARCHIVED). Best-effort: a failed
+   * archive write must not fail the save the user is waiting on.
+   */
+  async _archiveRecords(evicted) {
+    const next = [...evicted, ...this.archived].slice(0, MAX_ARCHIVED);
+    const tmp = `${this.archiveFile}.tmp`;
+    try {
+      await fs.writeFile(tmp, JSON.stringify(next, null, 2), "utf8");
+      await fs.rename(tmp, this.archiveFile);
+      this.archived = next;
+      console.warn(
+        `[historyService] History cap reached — archived ${evicted.length} ` +
+          `oldest record(s) to ${path.basename(this.archiveFile)}`,
+      );
+    } catch (err) {
+      console.error("[historyService] Could not archive evicted records:", err?.message);
+    }
+  }
+
   async saveRecord(record) {
     // Chain onto the queue: each save (mutation + file write) runs to
     // completion before the next one starts, preventing data loss.
@@ -80,10 +119,15 @@ export class JsonHistoryService {
       } else {
         next = [record, ...this.records];
       }
-      // Cap history at 100 records to prevent unbounded file growth.
-      if (next.length > 100) {
-        next = next.slice(0, 100);
+      // Cap history at MAX_RECORDS; anything past the cap is archived, never
+      // dropped. Archive BEFORE the main write so a crash between the two
+      // cannot lose the evicted records.
+      let evicted = [];
+      if (next.length > MAX_RECORDS) {
+        evicted = next.slice(MAX_RECORDS);
+        next = next.slice(0, MAX_RECORDS);
       }
+      if (evicted.length > 0) await this._archiveRecords(evicted);
       await this._writeFile(JSON.stringify(next, null, 2));
       // Commit to memory only AFTER the write succeeded — a failed write
       // used to leave memory and disk diverged until restart.
@@ -109,6 +153,10 @@ export class JsonHistoryService {
       const next = [];
       await this._writeFile(JSON.stringify(next, null, 2));
       this.records = next;
+      // "Clear history" is an explicit delete request — the sidecar archive
+      // holds the same user data, so it must be wiped too.
+      this.archived = [];
+      await fs.rm(this.archiveFile, { force: true });
     });
     this._writeQueue = task.catch((err) => {
       console.error("[historyService] History clear failed:", err);

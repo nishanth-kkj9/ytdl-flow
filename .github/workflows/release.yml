@@ -49,9 +49,9 @@ jobs:
           # (data/ holds the local user's download history; node_modules is
           # reinstalled by users via npm install).
           # NOTE: New web/ modules must be added to this list.
-          cp web/server.mjs web/config.mjs web/eventBus.mjs web/validate.mjs \
+          cp web/server.mjs web/config.mjs \
              web/package.json web/package-lock.json release/ytdl-flow/web/
-          cp -r web/routes web/services web/middleware release/ytdl-flow/web/
+          cp -r web/lib web/routes web/services web/middleware release/ytdl-flow/web/
           cp -r python-engine release/ytdl-flow/
           rm -rf release/ytdl-flow/python-engine/__pycache__ \
                  release/ytdl-flow/python-engine/.pytest_cache

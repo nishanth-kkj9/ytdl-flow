@@ -24,6 +24,10 @@ export function staticMiddleware(config) {
   const hasDist = distExists(config.distDir);
   if (hasDist) {
     router.use(express.static(config.distDir));
+    // Missing build assets must 404. Without this the SPA fallback answers
+    // with index.html, so a broken font/script URL silently "succeeds" and
+    // fails late in the browser (fonts were shipped broken this way).
+    router.use(["/assets", "/branding"], (_req, res) => res.status(404).end());
     // Express 5 / path-to-regexp v8: the old "*" wildcard pattern throws
     // "Missing parameter name at index 1: *" at registration time. The
     // braced wildcard "/{*splat}" is the v8 syntax for a catch-all SPA

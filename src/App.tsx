@@ -132,7 +132,7 @@ function App() {
         main={
           <ErrorBoundary>
             <div className="flex h-screen flex-col text-text">
-              <header className="flex shrink-0 items-center justify-between border-b border-border px-4 py-3 sm:px-6 sm:py-3.5">
+              <header className="flex shrink-0 flex-wrap items-center justify-between gap-y-2 border-b border-border px-4 py-3 sm:px-6 sm:py-3.5">
                 <div className="flex items-center gap-3.5">
                   <div className="badge-play" aria-hidden="true">
                     <img src="/branding/ytdl-flow-icon.svg" alt="" width={22} height={22} />
@@ -146,7 +146,7 @@ function App() {
                     </p>
                   </div>
                 </div>
-                <div className="flex items-center gap-2.5">
+                <div className="flex flex-wrap items-center justify-end gap-2.5">
                   {!wsConnected && (
                     <span
                       className="tag tag-downloading"

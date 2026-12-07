@@ -31,6 +31,29 @@ Before making changes:
 
 ---
 
+## WORKSPACE LAYOUT
+
+Independent units with **no monorepo tooling or workspace scripts**
+(deliberate). Each has its own dependency tree and test runner:
+
+| Unit | Path | Stack | Install | Test |
+|------|------|-------|---------|------|
+| Frontend | `src/` | React 19 + TS + Vite 6 + Zustand + Tailwind v4 | `npm install` (root) | `npm test` |
+| Backend | `web/` | Plain ESM `.mjs`, Express 5, `ws` | `cd web && npm install` | `cd web && npm test` |
+| Engine | `python-engine/` | Python 3.9+, yt-dlp, mutagen, FFmpeg | `pip install -r python-engine/requirements.lock` (+ `requirements-dev.txt`) | `cd python-engine && python -m pytest tests -v` |
+| Desktop | `desktop/windows/` | C# / WinUI 3 / .NET 10 | .NET 10 SDK | `dotnet test ...` |
+
+- `npm install` at the root does **not** install `web/` or Python deps.
+- CI and the desktop build use **Node 24** and **.NET 10**; `engines` allows
+  Node 18+, but verify against 24 for parity.
+- `src/api/transport.ts` is the only frontend fetch/WebSocket client.
+  `src/lib/urlRegex.ts` must stay in parity with the server allowlist.
+- Runtime data is user state, not source: `web/data/history.json`,
+  `downloads/`, `logs/`. Never commit or delete these; release archives
+  exclude `web/data` and `web/node_modules`.
+
+---
+
 ## BRANDING RULE
 
 The authoritative YTDL Flow logo is the supplied vector source:
@@ -111,10 +134,33 @@ Preserve:
 Do not perform unrelated cleanup. Do not introduce new frameworks or
 configuration without an approved decision (record it in `docs/decisions.md`).
 
+### Non-obvious gotchas
+
+- **Python stdout is the NDJSON wire protocol.** Never `print()` to stdout in
+  engine/IPC code; use `logger.py` (file) or stderr. A stray print corrupts IPC.
+- **Backend has no linter.** ESLint covers `src/**` only. `web/**` is checked
+  with `node --check` in CI and plain ESM conventions (2-space, explicit
+  `.mjs` extensions, relative imports, no path aliases).
+- **`npm run build` runs `tsc && vite build`.** Type errors fail the build;
+  `npx tsc --noEmit` is the standalone check.
+- **`npm run dev` starts only Vite on :5173.** Use `npm run dev:all` or start
+  `web/server.mjs` separately; the Vite proxy honors `PORT` and forwards
+  `/api`, `/downloads`, `/ws`.
+- **Desktop scripts are Electron.** `desktop:dev` / `desktop:pack` /
+  `desktop:dist` build the retained Electron path. The current shell is WinUI
+  (run/build with `dotnet`); release CI still ships the Electron NSIS
+  installer. Do not "fix" one path by deleting the other.
+- **New environment variables go in `.env.example`.** Config is read when the
+  server starts; engine-related settings (for example `PYTHON`,
+  `FFMPEG_PATH`) require an engine restart to take effect.
+
 ### Windows desktop workflow
 
 - Keep the WinUI shell native XAML and use the shared Node REST/WebSocket
   contracts; do not embed the React SPA or duplicate backend history storage.
+- WinUI starts the shared backend through `desktop/backend-runner-stdio.mjs`
+  on a **dynamic loopback port**. Never hardcode port 3000 in desktop code,
+  and run `npm run build` first so the backend has a `dist/` to serve.
 - Preserve `MainViewModel` as the owner of the supervised backend, single
   status monitor, and event-client lifecycle. Do not add a second polling loop.
 - Queue transitions must remain terminal-safe. Treat cancel HTTP responses as
@@ -124,19 +170,42 @@ configuration without an approved decision (record it in `docs/decisions.md`).
 - Native file actions must canonicalize paths, keep them within the configured
   download directory, reject symlink/junction traversal, and use safe process
   APIs rather than shell command strings.
-- Run the focused WinUI service suite with
-  `dotnet test desktop\windows\YtdlFlow.Desktop.Tests\YtdlFlow.Desktop.Tests.csproj --configuration Release`.
+- Run the focused WinUI service suite with the `dotnet test` command in
+  VERIFICATION; do not start the full app to test services.
 
 ---
 
 ## VERIFICATION
 
-After meaningful changes, run the appropriate project gates:
+After meaningful changes, run the appropriate project gates. CI order is
+**test → lint → type-check → build** (frontend), so don't invert it.
 
-- `npm run build` (frontend)
-- `npm run lint` and `npm run typecheck` (frontend)
-- `npm test` (frontend, Vitest) and `npm test` in `web/` (node:test)
-- `pytest` in `python-engine/`
+```bash
+# Frontend (root)
+npm test                      # Vitest, src/**/*.test.{ts,tsx}
+npm run lint                  # ESLint, src/** only
+npx tsc --noEmit              # no `typecheck` script exists
+npm run build                 # tsc && vite build
+
+# Backend (web/)
+cd web && npm test            # node --test tests/*.test.mjs (all suites)
+
+# Python engine
+cd python-engine && python -m pytest tests -v   # needs requirements-dev.txt
+
+# Windows desktop (Release)
+dotnet test desktop/windows/YtdlFlow.Desktop.Tests/YtdlFlow.Desktop.Tests.csproj --configuration Release
+```
+
+- Single backend suite: `cd web && node --test tests/validate.test.mjs`.
+- Single Python test: `cd python-engine && python -m pytest tests/test_engine.py -k <name> -v`.
+- Smoke test (`npm run test:smoke`) needs a **running server plus a built
+  `dist/`**. It skips destructive history clear unless `YTDL_SMOKE_ALLOW_CLEAR=1`
+  or `YTDL_DATA_DIR` points at a scratch dir. Live YouTube probe/download is
+  opt-in with `YTDL_INTEGRATION=1`.
+- CI runs the WinUI suite with `-p:WindowsAppSdkAutoInitialize=false` (the
+  Windows App Runtime initializer blocks on headless runners). Locally only add
+  it if `dotnet test` hangs at bootstrap.
 
 Fix problems **caused by your changes**. Pre-existing failures unrelated to your
 change should be reported, not silently ignored.

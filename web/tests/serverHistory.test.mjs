@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { promises as fs } from "node:fs";
 
-import { EventBus } from "../eventBus.mjs";
+import { EventBus } from "../lib/eventBus.mjs";
 import { historyService as realService } from "../services/historyService.mjs";
 import { attachHistoryPersistence } from "../services/historyPersistence.mjs";
 

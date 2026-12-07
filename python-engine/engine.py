@@ -18,6 +18,7 @@ Improvements over v3:
   • Exponential back-off retry (from audio_downloader).
   • Cooperative cancellation via threading.Event.
 """
+
 from __future__ import annotations
 
 import base64
@@ -40,25 +41,46 @@ from typing import Callable, Optional
 try:
     from yt_dlp import YoutubeDL
     from yt_dlp.utils import Popen as _YtDlpPopen
+
     _YDL_OK = True
 except ImportError:
     _YDL_OK = False
     _YtDlpPopen = None
+
     class YoutubeDL:  # type: ignore
-        def __init__(self, *a, **kw): pass
-        def __enter__(self): return self
-        def __exit__(self, *a): pass
-        def extract_info(self, *a, **kw): return None
+        def __init__(self, *a, **kw):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            pass
+
+        def extract_info(self, *a, **kw):
+            return None
+
 
 try:
     from mutagen.oggopus import OggOpus
     from mutagen.mp3 import EasyMP3
     from mutagen.mp4 import MP4, MP4Cover
     from mutagen.id3 import (
-        ID3, APIC, TIT2, TPE1, TALB, TDRC, TCON, COMM, TXXX, TLAN, error as ID3Error
+        ID3,
+        APIC,
+        TIT2,
+        TPE1,
+        TALB,
+        TDRC,
+        TCON,
+        COMM,
+        TXXX,
+        TLAN,
+        error as ID3Error,
     )
     from mutagen.flac import Picture
     from mutagen import File as MutagenFile
+
     _MUTAGEN_OK = True
 except ImportError:
     _MUTAGEN_OK = False
@@ -95,19 +117,25 @@ if _YtDlpPopen is not None:
     def _run_cancellable_ytdlp_process(cls, *args, timeout=None, input=None, **kwargs):
         cancel_event = getattr(_FFMPEG_CANCELLATION, "event", None)
         if cancel_event is None:
-            return _ORIGINAL_YTDLP_POPEN_RUN(cls, *args, timeout=timeout, input=input, **kwargs)
+            return _ORIGINAL_YTDLP_POPEN_RUN(
+                cls, *args, timeout=timeout, input=input, **kwargs
+            )
 
         if input is not None and kwargs.get("stdin") is None:
             kwargs["stdin"] = subprocess.PIPE
         command = args[0] if args else ""
         command_args = command if isinstance(command, (list, tuple)) else [command]
-        is_ffmpeg = bool(command_args and "ffmpeg" in os.path.basename(str(command_args[0])).lower())
+        is_ffmpeg = bool(
+            command_args and "ffmpeg" in os.path.basename(str(command_args[0])).lower()
+        )
         output_path = str(command_args[-1]) if is_ffmpeg and command_args else None
         deadline = time.monotonic() + timeout if timeout is not None else None
         communication_input = input
         text_mode = bool(
-            kwargs.get("text") or kwargs.get("universal_newlines")
-            or kwargs.get("encoding") or kwargs.get("errors")
+            kwargs.get("text")
+            or kwargs.get("universal_newlines")
+            or kwargs.get("encoding")
+            or kwargs.get("errors")
         )
         empty_output = "" if text_mode else b""
 
@@ -125,7 +153,11 @@ if _YtDlpPopen is not None:
                             "Download cancelled by user.",
                             output_path=output_path,
                         )
-                    return stdout or empty_output, stderr or empty_output, proc.returncode
+                    return (
+                        stdout or empty_output,
+                        stderr or empty_output,
+                        proc.returncode,
+                    )
                 except subprocess.TimeoutExpired as exc:
                     communication_input = None
                     if cancel_event.is_set():
@@ -145,10 +177,10 @@ if _YtDlpPopen is not None:
 # ── Audio format → codec string ───────────────────────────────────────────────
 AUDIO_FORMATS: dict[str, str] = {
     "opus": "opus",
-    "mp3":  "mp3",
-    "aac":  "m4a",   # yt-dlp always muxes AAC into M4A container
-    "m4a":  "m4a",
-    "wav":  "wav",
+    "mp3": "mp3",
+    "aac": "m4a",  # yt-dlp always muxes AAC into M4A container
+    "m4a": "m4a",
+    "wav": "wav",
 }
 
 # ── Quality presets (from audio_downloader reference) ─────────────────────────
@@ -162,58 +194,71 @@ AUDIO_FORMATS: dict[str, str] = {
 # preferable to silently fetching and transcoding a full video stream.
 QUALITY_PRESETS: dict[str, dict] = {
     "maximum": {"format": "bestaudio", "preferredquality": "0"},
-    "high":    {"format": "bestaudio", "preferredquality": "192"},
-    "medium":  {"format": "bestaudio", "preferredquality": "128"},
-    "low":     {"format": "bestaudio", "preferredquality": "96"},
+    "high": {"format": "bestaudio", "preferredquality": "192"},
+    "medium": {"format": "bestaudio", "preferredquality": "128"},
+    "low": {"format": "bestaudio", "preferredquality": "96"},
 }
 
 VIDEO_QUALITY_PRESETS: dict[str, dict] = {
     "maximum": {"format": "bestvideo+bestaudio/best[height<=1080]/best"},
-    "best":    {"format": "bestvideo+bestaudio/best[height<=1080]/best"},
-    "2160p":   {"format": "bestvideo[height<=2160]+bestaudio/best[height<=2160]/best"},
-    "1080p":   {"format": "bestvideo[height<=1080]+bestaudio/best[height<=1080]/best"},
-    "720p":    {"format": "bestvideo[height<=720]+bestaudio/best[height<=720]/best"},
-    "480p":    {"format": "bestvideo[height<=480]+bestaudio/best[height<=480]/best"},
-    "360p":    {"format": "bestvideo[height<=360]+bestaudio/best[height<=360]/best"},
-    "high":    {"format": "bestvideo[height<=1080]+bestaudio/best[height<=1080]/best"},
-    "medium":  {"format": "bestvideo[height<=720]+bestaudio/best[height<=720]/best"},
-    "low":     {"format": "bestvideo[height<=480]+bestaudio/best[height<=480]/best"},
+    "best": {"format": "bestvideo+bestaudio/best[height<=1080]/best"},
+    "2160p": {"format": "bestvideo[height<=2160]+bestaudio/best[height<=2160]/best"},
+    "1080p": {"format": "bestvideo[height<=1080]+bestaudio/best[height<=1080]/best"},
+    "720p": {"format": "bestvideo[height<=720]+bestaudio/best[height<=720]/best"},
+    "480p": {"format": "bestvideo[height<=480]+bestaudio/best[height<=480]/best"},
+    "360p": {"format": "bestvideo[height<=360]+bestaudio/best[height<=360]/best"},
+    "high": {"format": "bestvideo[height<=1080]+bestaudio/best[height<=1080]/best"},
+    "medium": {"format": "bestvideo[height<=720]+bestaudio/best[height<=720]/best"},
+    "low": {"format": "bestvideo[height<=480]+bestaudio/best[height<=480]/best"},
 }
 
 # ── Expected mutagen file types per output format ─────────────────────────────
 _MUTAGEN_TYPE_CHECK = {
     "opus": "OggOpus",
-    "mp3":  "MP3",
-    "aac":  "MP4",
-    "m4a":  "MP4",
-    "wav":  "WAVE",
-    "mp4":  "MP4",
+    "mp3": "MP3",
+    "aac": "MP4",
+    "m4a": "MP4",
+    "wav": "WAVE",
+    "mp4": "MP4",
     "webm": "WebM",
-    "mkv":  "Matroska",
+    "mkv": "Matroska",
 }
 
 # NOTE: YouTube URL-shape validation is intentionally enforced upstream in the
-# Node layer (web/validate.mjs YOUTUBE_REGEX, checked on every /api/probe and
+# Node layer (web/lib/validate.mjs YOUTUBE_REGEX, checked on every /api/probe and
 # /api/download request before any command reaches this process). No Python-side
 # copy of the pattern is kept here so the two can't drift apart.
 
 # ── Video quality height map ──────────────────────────────────────────────────
 _HEIGHT_MAP = {
-    "maximum": 1080, "best": 1080, "2160p": 2160, "1080p": 1080,
-    "720p": 720, "480p": 480, "360p": 360, "high": 1080, "medium": 720, "low": 480,
+    "maximum": 1080,
+    "best": 1080,
+    "2160p": 2160,
+    "1080p": 1080,
+    "720p": 720,
+    "480p": 480,
+    "360p": 360,
+    "high": 1080,
+    "medium": 720,
+    "low": 480,
 }
 
 _VALID_VIDEO_CONTAINERS = {"mp4", "webm", "mkv"}
 
 _CONTAINER_NAMES = {
-    ".opus": "Opus", ".mp3": "MP3", ".m4a": "AAC",
-    ".mp4": "MP4", ".mkv": "MKV", ".webm": "WebM",
+    ".opus": "Opus",
+    ".mp3": "MP3",
+    ".m4a": "AAC",
+    ".mp4": "MP4",
+    ".mkv": "MKV",
+    ".webm": "WebM",
 }
 
 
 # ══════════════════════════════════════════════════════════════════════════════
 #  Retry strategy  (adapted from audio_downloader.error_handler)
 # ══════════════════════════════════════════════════════════════════════════════
+
 
 def _merge_missing_info(target: dict, fallback: dict | None) -> dict:
     """
@@ -239,81 +284,91 @@ def _merge_missing_info(target: dict, fallback: dict | None) -> dict:
 class RetryStrategy:
     def __init__(
         self,
-        max_retries: int   = 3,
+        max_retries: int = 3,
         initial_delay: float = 2.0,
-        max_delay: float   = 30.0,
-        backoff: float     = 2.0,
+        max_delay: float = 30.0,
+        backoff: float = 2.0,
     ) -> None:
-        self.max_retries   = max_retries
+        self.max_retries = max_retries
         self.initial_delay = initial_delay
-        self.max_delay     = max_delay
-        self.backoff       = backoff
-        self._attempt      = 0
-        self._delay        = initial_delay
+        self.max_delay = max_delay
+        self.backoff = backoff
+        self._attempt = 0
+        self._delay = initial_delay
 
     def should_retry(self, exc: Exception) -> bool:
         if self._attempt >= self.max_retries:
             return False
         msg = str(exc).lower()
         # Don't retry user cancellation or unrecoverable errors
-        if any(x in msg for x in ("cancelled", "not a youtube url",
-                                   "is not a valid url", "ffmpeg")):
+        if any(
+            x in msg
+            for x in ("cancelled", "not a youtube url", "is not a valid url", "ffmpeg")
+        ):
             return False
         # Permanent request/configuration errors — identical outcome every
         # attempt, so retrying just wastes 2/4/8s and 4 identical failures.
-        if any(x in msg for x in ("unsupported", "output file not found",
-                                   "invalid timestamp")):
+        if any(
+            x in msg
+            for x in ("unsupported", "output file not found", "invalid timestamp")
+        ):
             return False
         return True
 
     def next_delay(self) -> float:
-        delay = min(self.initial_delay * (self.backoff ** self._attempt),
-                    self.max_delay)
+        delay = min(self.initial_delay * (self.backoff**self._attempt), self.max_delay)
         self._attempt += 1
         return delay
 
     def reset(self) -> None:
         self._attempt = 0
-        self._delay   = self.initial_delay
+        self._delay = self.initial_delay
 
 
 # ══════════════════════════════════════════════════════════════════════════════
 #  Download result
 # ══════════════════════════════════════════════════════════════════════════════
 
+
 @dataclass
 class DownloadResult:
-    success:          bool
-    url:              str   = ""
-    title:            str   = ""
-    uploader:         str   = ""
-    filepath:         str   = ""
-    filename:         str   = ""
-    fmt:              str   = ""
-    file_size:        int   = 0
-    duration:         float = 0.0
-    video_id:         str   = ""
-    avg_speed:        float = 0.0
-    peak_speed:       float = 0.0
-    elapsed:          float = 0.0
-    bitrate:          int   = 0      # actual bitrate read back from file (kbps)
-    thumbnail_ok:     bool  = False  # whether cover art was embedded
-    format_ok:        bool  = False  # whether format was verified by mutagen
-    error:            str   = ""
-    error_type:       str   = ""
-    metadata_fields:  dict[str, str] = field(default_factory=dict)
-    metadata_verify:  dict[str, bool] = field(default_factory=dict)
-    metadata_engine:  str   = ""
+    success: bool
+    url: str = ""
+    title: str = ""
+    uploader: str = ""
+    filepath: str = ""
+    filename: str = ""
+    fmt: str = ""
+    file_size: int = 0
+    duration: float = 0.0
+    video_id: str = ""
+    avg_speed: float = 0.0
+    peak_speed: float = 0.0
+    elapsed: float = 0.0
+    bitrate: int = 0  # actual bitrate read back from file (kbps)
+    thumbnail_ok: bool = False  # whether cover art was embedded
+    format_ok: bool = False  # whether format was verified by mutagen
+    error: str = ""
+    error_type: str = ""
+    metadata_fields: dict[str, str] = field(default_factory=dict)
+    metadata_verify: dict[str, bool] = field(default_factory=dict)
+    metadata_engine: str = ""
     metadata_container: str = ""
     metadata_cover_art: bool = False
     # F-07/11: honest human-readable notes appended to the result message
     # ("file already existed — not re-downloaded", "no FFmpeg — progressive").
-    warnings:         str   = "" 
+    warnings: str = ""
 
 
 # ══════════════════════════════════════════════════════════════════════════════
 #  Error helpers
 # ══════════════════════════════════════════════════════════════════════════════
+
+# Wire-level error type. The IPC layer latches its bot-check breaker on
+# this value, so both modules must agree — import it instead of re-typing
+# the string.
+BOT_DETECTION_ERROR = "BotDetectionError"
+
 
 def is_bot_detection_error(msg: str) -> bool:
     # BOT-FIX: only the genuine YouTube auth/bot-check signals fail fast.
@@ -326,9 +381,14 @@ def is_bot_detection_error(msg: str) -> bool:
     if "sign in to confirm your age" in m or "confirm your age" in m:
         return False
     indicators = (
-        "sign in to confirm", "not a bot", "captcha",
-        "too many requests", "http error 429",
-        "video unavailable", "age-restricted", "members-only",
+        "sign in to confirm",
+        "not a bot",
+        "captcha",
+        "too many requests",
+        "http error 429",
+        "video unavailable",
+        "age-restricted",
+        "members-only",
         "private video",
     )
     return any(ind in m for ind in indicators)
@@ -347,9 +407,17 @@ def bot_fix_hint() -> str:
 
 def classify_error_type(msg: str) -> str:
     if is_bot_detection_error(msg):
-        return "BotDetectionError"
-    net = ("connection", "timeout", "network", "ssl", "certificate",
-           "unable to download", "urlopen error", "http error")
+        return BOT_DETECTION_ERROR
+    net = (
+        "connection",
+        "timeout",
+        "network",
+        "ssl",
+        "certificate",
+        "unable to download",
+        "urlopen error",
+        "http error",
+    )
     if any(x in msg.lower() for x in net):
         return "NetworkError"
     if "ffmpeg" in msg.lower():
@@ -361,9 +429,10 @@ def classify_error_type(msg: str) -> str:
 #  Speed tracker
 # ══════════════════════════════════════════════════════════════════════════════
 
+
 class _SpeedTracker:
     def __init__(self) -> None:
-        self._start   = time.monotonic()
+        self._start = time.monotonic()
         self._speeds: list[float] = []
 
     def record(self, speed: float) -> None:
@@ -408,6 +477,7 @@ def _sanitize_meta(value: str) -> str:
 
 # ── Normalization for comparison (used by verification) ───────────────────────
 
+
 def _norm_for_compare(value: str | None) -> str:
     """Normalize a metadata value for equality comparison.
 
@@ -424,11 +494,13 @@ def _norm_for_compare(value: str | None) -> str:
     if not value:
         return ""
     import unicodedata
+
     v = unicodedata.normalize("NFKC", value).strip()
     return " ".join(v.split()).casefold()
 
 
 # ── Per-field verification result ────────────────────────────────────────────
+
 
 class FieldResult:
     """Rich per-field verification outcome (internal use).
@@ -437,10 +509,11 @@ class FieldResult:
     everything else→False. NOT_REQUESTED is intentionally absent from the
     dict so consumers don't count un-requested fields as verified or failed.
     """
-    PASS           = "pass"
-    FAIL           = "fail"
-    NOT_SUPPORTED  = "not_supported"
-    NOT_REQUESTED  = "not_requested"
+
+    PASS = "pass"
+    FAIL = "fail"
+    NOT_SUPPORTED = "not_supported"
+    NOT_REQUESTED = "not_requested"
 
     @staticmethod
     def to_bool(result: str) -> bool:
@@ -451,7 +524,12 @@ class FieldResult:
 #  Thumbnail helpers  — maximum quality selection
 # ══════════════════════════════════════════════════════════════════════════════
 
-_ALLOWED_THUMBNAIL_DOMAINS = (".ytimg.com", ".googleusercontent.com", ".googlevideo.com", ".youtube.com")
+_ALLOWED_THUMBNAIL_DOMAINS = (
+    ".ytimg.com",
+    ".googleusercontent.com",
+    ".googlevideo.com",
+    ".youtube.com",
+)
 
 
 def _is_safe_thumbnail_url(url: str) -> bool:
@@ -513,9 +591,7 @@ def _best_thumbnail_url(info: dict) -> str:
 
     # Fast path: use yt-dlp's own thumbnail URL if it looks like a full-res hit
     direct_url = info.get("thumbnail", "")
-    if direct_url and (
-        "maxresdefault" in direct_url or "sddefault" in direct_url
-    ):
+    if direct_url and ("maxresdefault" in direct_url or "sddefault" in direct_url):
         return direct_url if _is_safe_thumbnail_url(direct_url) else ""
 
     # Strategy 1: probe YouTube's standard thumbnail URL hierarchy (max 2 s each).
@@ -531,8 +607,9 @@ def _best_thumbnail_url(info: dict) -> str:
 
         def _head_ok(url: str) -> bool:
             try:
-                req = urllib.request.Request(url, method="HEAD",
-                    headers={"User-Agent": "Mozilla/5.0"})
+                req = urllib.request.Request(
+                    url, method="HEAD", headers={"User-Agent": "Mozilla/5.0"}
+                )
                 # Safe opener: re-validates the allowlist on every redirect
                 # hop; the `with` also ensures the response is closed.
                 with _THUMB_OPENER.open(req, timeout=2) as resp:
@@ -601,6 +678,7 @@ def _download_bytes(url: str, timeout: int = 15) -> bytes | None:
 #  Metadata collector — immutable dataclass built from yt-dlp info dict
 # ══════════════════════════════════════════════════════════════════════════════
 
+
 @dataclass(frozen=True)
 class Metadata:
     title: str = ""
@@ -659,18 +737,26 @@ class Metadata:
         thumbnail_url = _best_thumbnail_url(info)
 
         return cls(
-            title=title, artist=artist, album=album,
-            upload_date=upload_date, genre=genre,
-            webpage_url=webpage_url, video_id=video_id,
-            description=desc, language=lang,
-            channel=channel, channel_url=channel_url,
-            duration=duration_str, thumbnail_url=thumbnail_url,
+            title=title,
+            artist=artist,
+            album=album,
+            upload_date=upload_date,
+            genre=genre,
+            webpage_url=webpage_url,
+            video_id=video_id,
+            description=desc,
+            language=lang,
+            channel=channel,
+            channel_url=channel_url,
+            duration=duration_str,
+            thumbnail_url=thumbnail_url,
         )
 
 
 # ══════════════════════════════════════════════════════════════════════════════
 #  Metadata embedding — dispatcher routes by file extension
 # ══════════════════════════════════════════════════════════════════════════════
+
 
 def _collision_safe_tmp(filepath: str, suffix: str = ".meta") -> str:
     """Return a unique temp path in the same directory as filepath."""
@@ -767,7 +853,10 @@ def embed_metadata(
 #  Opus (OggOpus) handler
 # ══════════════════════════════════════════════════════════════════════════════
 
-def _embed_opus(filepath: str, meta: Metadata, cover: bytes | None) -> tuple[bool, bool]:
+
+def _embed_opus(
+    filepath: str, meta: Metadata, cover: bytes | None
+) -> tuple[bool, bool]:
     try:
         audio = OggOpus(filepath)
         tag_map = {
@@ -794,10 +883,10 @@ def _embed_opus(filepath: str, meta: Metadata, cover: bytes | None) -> tuple[boo
         if cover:
             try:
                 pic = Picture()
-                pic.data  = cover
-                pic.type  = 3
-                pic.mime  = "image/jpeg"
-                pic.desc  = "Cover"
+                pic.data = cover
+                pic.type = 3
+                pic.mime = "image/jpeg"
+                pic.desc = "Cover"
                 pic.width = pic.height = pic.depth = pic.colors = 0
                 encoded = base64.b64encode(pic.write()).decode("ascii")
                 audio["metadata_block_picture"] = [encoded]
@@ -816,6 +905,7 @@ def _embed_opus(filepath: str, meta: Metadata, cover: bytes | None) -> tuple[boo
 #  MP3 (ID3) handler
 # ══════════════════════════════════════════════════════════════════════════════
 
+
 def _embed_mp3(filepath: str, meta: Metadata, cover: bytes | None) -> tuple[bool, bool]:
     try:
         try:
@@ -831,29 +921,40 @@ def _embed_mp3(filepath: str, meta: Metadata, cover: bytes | None) -> tuple[bool
         _OWNED_SIMPLE_FRAMES = ("TIT2", "TPE1", "TALB", "TDRC", "TCON", "TLAN")
         for fid in _OWNED_SIMPLE_FRAMES:
             tags.delall(fid)
-        tags.delall("COMM")       # all COMM frames (we own desc="Comment")
-        tags.delall("TXXX")       # we own TXXX:video_id (and don't preserve others)
-        tags.delall("APIC")       # all picture frames — replaced on re-embed
+        tags.delall("COMM")  # all COMM frames (we own desc="Comment")
+        tags.delall("TXXX")  # we own TXXX:video_id (and don't preserve others)
+        tags.delall("APIC")  # all picture frames — replaced on re-embed
 
-        title    = _sanitize_meta(meta.title)
-        artist   = _sanitize_meta(meta.artist)
-        album    = _sanitize_meta(meta.album)
-        date     = _sanitize_meta(meta.upload_date)
-        genre    = _sanitize_meta(meta.genre)
-        web_url  = _sanitize_meta(meta.webpage_url)
-        vid_id   = _sanitize_meta(meta.video_id)
-        lang     = _sanitize_meta(meta.language)
+        title = _sanitize_meta(meta.title)
+        artist = _sanitize_meta(meta.artist)
+        album = _sanitize_meta(meta.album)
+        date = _sanitize_meta(meta.upload_date)
+        genre = _sanitize_meta(meta.genre)
+        web_url = _sanitize_meta(meta.webpage_url)
+        vid_id = _sanitize_meta(meta.video_id)
+        lang = _sanitize_meta(meta.language)
 
-        if title:       tags.add(TIT2(encoding=3, text=title))
-        if artist:      tags.add(TPE1(encoding=3, text=artist))
-        if album:       tags.add(TALB(encoding=3, text=album))
-        if date:        tags.add(TDRC(encoding=3, text=date))
-        if genre:       tags.add(TCON(encoding=3, text=genre))
+        if title:
+            tags.add(TIT2(encoding=3, text=title))
+        if artist:
+            tags.add(TPE1(encoding=3, text=artist))
+        if album:
+            tags.add(TALB(encoding=3, text=album))
+        if date:
+            tags.add(TDRC(encoding=3, text=date))
+        if genre:
+            tags.add(TCON(encoding=3, text=genre))
         if web_url:
             tags.add(COMM(encoding=3, lang="eng", desc="Comment", text=web_url))
         else:
-            tags.add(COMM(encoding=3, lang="eng", desc="Comment",
-                          text="Downloaded with ytdl flow"))
+            tags.add(
+                COMM(
+                    encoding=3,
+                    lang="eng",
+                    desc="Comment",
+                    text="Downloaded with ytdl flow",
+                )
+            )
         if vid_id:
             tags.add(TXXX(encoding=3, desc="video_id", text=vid_id))
         if lang:
@@ -862,8 +963,11 @@ def _embed_mp3(filepath: str, meta: Metadata, cover: bytes | None) -> tuple[bool
         art_ok = False
         if cover:
             try:
-                tags.add(APIC(encoding=3, mime="image/jpeg", type=3,
-                              desc="Cover", data=cover))
+                tags.add(
+                    APIC(
+                        encoding=3, mime="image/jpeg", type=3, desc="Cover", data=cover
+                    )
+                )
                 art_ok = True
             except Exception as exc:
                 applog.warn(f"MP3 cover art embed failed: {exc}")
@@ -879,28 +983,34 @@ def _embed_mp3(filepath: str, meta: Metadata, cover: bytes | None) -> tuple[bool
 #  MP4 handler — handles both audio (.m4a) and video (.mp4)
 # ══════════════════════════════════════════════════════════════════════════════
 
+
 def _embed_mp4(filepath: str, meta: Metadata, cover: bytes | None) -> tuple[bool, bool]:
     try:
         audio = MP4(filepath)
         if audio.tags is None:
             audio.add_tags()
 
-        title    = _sanitize_meta(meta.title)
-        artist   = _sanitize_meta(meta.artist)
-        album    = _sanitize_meta(meta.album)
-        date     = _sanitize_meta(meta.upload_date)
-        genre    = _sanitize_meta(meta.genre)
-        web_url  = _sanitize_meta(meta.webpage_url)
-        vid_id   = _sanitize_meta(meta.video_id)
-        lang     = _sanitize_meta(meta.language)
-        desc     = _sanitize_meta(meta.description)
+        title = _sanitize_meta(meta.title)
+        artist = _sanitize_meta(meta.artist)
+        album = _sanitize_meta(meta.album)
+        date = _sanitize_meta(meta.upload_date)
+        genre = _sanitize_meta(meta.genre)
+        web_url = _sanitize_meta(meta.webpage_url)
+        vid_id = _sanitize_meta(meta.video_id)
+        lang = _sanitize_meta(meta.language)
+        desc = _sanitize_meta(meta.description)
 
         # MP4 atoms: assignment replaces (idempotent).
-        if title:       audio.tags["\xa9nam"] = [title]
-        if artist:      audio.tags["\xa9ART"] = [artist]
-        if album:       audio.tags["\xa9alb"] = [album]
-        if date:        audio.tags["\xa9day"] = [date]
-        if genre:       audio.tags["\xa9gen"] = [genre]
+        if title:
+            audio.tags["\xa9nam"] = [title]
+        if artist:
+            audio.tags["\xa9ART"] = [artist]
+        if album:
+            audio.tags["\xa9alb"] = [album]
+        if date:
+            audio.tags["\xa9day"] = [date]
+        if genre:
+            audio.tags["\xa9gen"] = [genre]
         comment_parts = []
         if web_url:
             comment_parts.append(web_url)
@@ -935,6 +1045,7 @@ def _embed_mp4(filepath: str, meta: Metadata, cover: bytes | None) -> tuple[bool
 #  MKV / WebM handler — uses FFmpeg -c copy (no re-encode)
 # ══════════════════════════════════════════════════════════════════════════════
 
+
 def _embed_ffmpeg(filepath: str, meta: Metadata, ffmpeg_bin: str) -> tuple[bool, bool]:
     tmp = _collision_safe_tmp(filepath, suffix=".meta")
     # Ensure the temp has the same extension so ffmpeg can detect the muxer.
@@ -942,15 +1053,24 @@ def _embed_ffmpeg(filepath: str, meta: Metadata, ffmpeg_bin: str) -> tuple[bool,
         tmp += os.path.splitext(filepath)[1].lower()
 
     meta_args = []
-    if meta.title:       meta_args.extend(["-metadata", f"title={meta.title}"])
-    if meta.artist:      meta_args.extend(["-metadata", f"artist={meta.artist}"])
-    if meta.album:       meta_args.extend(["-metadata", f"album={meta.album}"])
-    if meta.upload_date: meta_args.extend(["-metadata", f"date={meta.upload_date}"])
-    if meta.genre:       meta_args.extend(["-metadata", f"genre={meta.genre}"])
-    if meta.webpage_url: meta_args.extend(["-metadata", f"comment={meta.webpage_url}"])
-    if meta.video_id:    meta_args.extend(["-metadata", f"video_id={meta.video_id}"])
-    if meta.language:    meta_args.extend(["-metadata", f"language={meta.language}"])
-    if meta.description: meta_args.extend(["-metadata", f"description={meta.description}"])
+    if meta.title:
+        meta_args.extend(["-metadata", f"title={meta.title}"])
+    if meta.artist:
+        meta_args.extend(["-metadata", f"artist={meta.artist}"])
+    if meta.album:
+        meta_args.extend(["-metadata", f"album={meta.album}"])
+    if meta.upload_date:
+        meta_args.extend(["-metadata", f"date={meta.upload_date}"])
+    if meta.genre:
+        meta_args.extend(["-metadata", f"genre={meta.genre}"])
+    if meta.webpage_url:
+        meta_args.extend(["-metadata", f"comment={meta.webpage_url}"])
+    if meta.video_id:
+        meta_args.extend(["-metadata", f"video_id={meta.video_id}"])
+    if meta.language:
+        meta_args.extend(["-metadata", f"language={meta.language}"])
+    if meta.description:
+        meta_args.extend(["-metadata", f"description={meta.description}"])
 
     if not meta_args:
         return True, False
@@ -962,14 +1082,17 @@ def _embed_ffmpeg(filepath: str, meta: Metadata, ffmpeg_bin: str) -> tuple[bool,
     except OSError:
         pass
 
-    cmd = [ffmpeg_bin, "-nostdin", "-y", "-i", filepath, "-c", "copy"] + meta_args + [tmp]
+    cmd = (
+        [ffmpeg_bin, "-nostdin", "-y", "-i", filepath, "-c", "copy"] + meta_args + [tmp]
+    )
     try:
         # stdin=DEVNULL is critical: capture_output only redirects stdout/stderr,
         # so ffmpeg would otherwise INHERIT this process's stdin — the live
         # NDJSON command pipe from Node. ffmpeg reads stdin by default and can
         # swallow a pending download/cancel command, silently dropping it.
-        r = subprocess.run(cmd, capture_output=True, timeout=120,
-                           stdin=subprocess.DEVNULL)
+        r = subprocess.run(
+            cmd, capture_output=True, timeout=120, stdin=subprocess.DEVNULL
+        )
         if r.returncode == 0 and os.path.exists(tmp):
             if atime is not None and mtime is not None:
                 try:
@@ -1014,6 +1137,7 @@ def _ffprobe_bin() -> str | None:
 #  Metadata verification — re-opens file and checks key fields
 # ══════════════════════════════════════════════════════════════════════════════
 
+
 def verify_metadata(filepath: str, meta: Metadata) -> dict[str, bool]:
     """Read metadata back from filepath and verify it matches expectations.
 
@@ -1048,13 +1172,13 @@ def verify_metadata(filepath: str, meta: Metadata) -> dict[str, bool]:
 
     # What we expect to find (sanitized, as the embedder would have written it).
     expected = {
-        "title":       _sanitize_meta(meta.title),
-        "artist":      _sanitize_meta(meta.artist),
-        "album":       _sanitize_meta(meta.album),
-        "date":        _sanitize_meta(meta.upload_date),
-        "genre":       _sanitize_meta(meta.genre),
-        "language":    _sanitize_meta(meta.language),
-        "video_id":    _sanitize_meta(meta.video_id),
+        "title": _sanitize_meta(meta.title),
+        "artist": _sanitize_meta(meta.artist),
+        "album": _sanitize_meta(meta.album),
+        "date": _sanitize_meta(meta.upload_date),
+        "genre": _sanitize_meta(meta.genre),
+        "language": _sanitize_meta(meta.language),
+        "video_id": _sanitize_meta(meta.video_id),
         "description": _sanitize_meta(meta.description),
     }
     expected_comment = _sanitize_meta(meta.webpage_url) or "Downloaded with ytdl flow"
@@ -1069,6 +1193,7 @@ def verify_metadata(filepath: str, meta: Metadata) -> dict[str, bool]:
         # ── MP3: ID3 frames ─────────────────────────────────────────────────
         if ext == ".mp3":
             from mutagen.id3 import ID3 as _ID3
+
             try:
                 id3 = _ID3(filepath)
             except ID3Error:
@@ -1082,24 +1207,38 @@ def verify_metadata(filepath: str, meta: Metadata) -> dict[str, bool]:
                 return str(text)
 
             if "title" in result:
-                result["title"] = _norm_for_compare(_id3_text("TIT2")) == _norm_for_compare(expected["title"])
+                result["title"] = _norm_for_compare(
+                    _id3_text("TIT2")
+                ) == _norm_for_compare(expected["title"])
             if "artist" in result:
-                result["artist"] = _norm_for_compare(_id3_text("TPE1")) == _norm_for_compare(expected["artist"])
+                result["artist"] = _norm_for_compare(
+                    _id3_text("TPE1")
+                ) == _norm_for_compare(expected["artist"])
             if "album" in result:
-                result["album"] = _norm_for_compare(_id3_text("TALB")) == _norm_for_compare(expected["album"])
+                result["album"] = _norm_for_compare(
+                    _id3_text("TALB")
+                ) == _norm_for_compare(expected["album"])
             if "date" in result:
-                result["date"] = _norm_for_compare(_id3_text("TDRC")) == _norm_for_compare(expected["date"])
+                result["date"] = _norm_for_compare(
+                    _id3_text("TDRC")
+                ) == _norm_for_compare(expected["date"])
             if "genre" in result:
-                result["genre"] = _norm_for_compare(_id3_text("TCON")) == _norm_for_compare(expected["genre"])
+                result["genre"] = _norm_for_compare(
+                    _id3_text("TCON")
+                ) == _norm_for_compare(expected["genre"])
             if "language" in result:
-                result["language"] = _norm_for_compare(_id3_text("TLAN")) == _norm_for_compare(expected["language"])
+                result["language"] = _norm_for_compare(
+                    _id3_text("TLAN")
+                ) == _norm_for_compare(expected["language"])
 
             # Comment: check any COMM frame exists (we own desc="Comment").
             if True:  # comment is always written (fallback text)
                 comms = id3.getall("COMM")
                 result["comment"] = len(comms) > 0 and any(
-                    _norm_for_compare(c.text[0] if c.text else "") == _norm_for_compare(expected_comment)
-                    for c in comms if c.text
+                    _norm_for_compare(c.text[0] if c.text else "")
+                    == _norm_for_compare(expected_comment)
+                    for c in comms
+                    if c.text
                 )
 
             # Cover art: APIC frame with type=3 and data length > 0.
@@ -1118,15 +1257,22 @@ def verify_metadata(filepath: str, meta: Metadata) -> dict[str, bool]:
             if f is None:
                 return result
             vorbis_map = {
-                "title": "TITLE", "artist": "ARTIST", "album": "ALBUM",
-                "date": "DATE", "genre": "GENRE", "language": "LANGUAGE",
-                "video_id": "VIDEO_ID", "description": "DESCRIPTION",
+                "title": "TITLE",
+                "artist": "ARTIST",
+                "album": "ALBUM",
+                "date": "DATE",
+                "genre": "GENRE",
+                "language": "LANGUAGE",
+                "video_id": "VIDEO_ID",
+                "description": "DESCRIPTION",
             }
             for key, vorbis_key in vorbis_map.items():
                 if key not in result:
                     continue
                 stored = f.get(vorbis_key, [None])[0]
-                result[key] = _norm_for_compare(str(stored or "")) == _norm_for_compare(expected[key])
+                result[key] = _norm_for_compare(str(stored or "")) == _norm_for_compare(
+                    expected[key]
+                )
 
             # Comment (always present).
             stored_comment = f.get("COMMENT", [None])[0]
@@ -1152,15 +1298,21 @@ def verify_metadata(filepath: str, meta: Metadata) -> dict[str, bool]:
             if f is None or not hasattr(f, "tags") or not f.tags:
                 return result
             atom_map = {
-                "title": "\xa9nam", "artist": "\xa9ART", "album": "\xa9alb",
-                "date": "\xa9day", "genre": "\xa9gen", "language": "\xa9lyr",
+                "title": "\xa9nam",
+                "artist": "\xa9ART",
+                "album": "\xa9alb",
+                "date": "\xa9day",
+                "genre": "\xa9gen",
+                "language": "\xa9lyr",
                 "description": "desc",
             }
             for key, atom in atom_map.items():
                 if key not in result:
                     continue
                 stored = f.tags.get(atom, [None])[0]
-                result[key] = _norm_for_compare(str(stored or "")) == _norm_for_compare(expected[key])
+                result[key] = _norm_for_compare(str(stored or "")) == _norm_for_compare(
+                    expected[key]
+                )
 
             # Comment: always written.
             cmt = f.tags.get("\xa9cmt", [None])[0]
@@ -1181,22 +1333,34 @@ def verify_metadata(filepath: str, meta: Metadata) -> dict[str, bool]:
             tags_found = False
             try:
                 from mutagen.wave import WAVE
+
                 w = WAVE(filepath)
                 tags = w.tags or {}
                 if tags:  # Only proceed if mutagen actually found tags
                     tags_found = True
                     tag_get = lambda k: str(tags.get(k, "") or "")
                     if "title" in result:
-                        result["title"] = _norm_for_compare(tag_get("INAM")) == _norm_for_compare(expected["title"]) or \
-                                          _norm_for_compare(tag_get("title")) == _norm_for_compare(expected["title"])
+                        result["title"] = _norm_for_compare(
+                            tag_get("INAM")
+                        ) == _norm_for_compare(expected["title"]) or _norm_for_compare(
+                            tag_get("title")
+                        ) == _norm_for_compare(expected["title"])
                     if "artist" in result:
-                        result["artist"] = _norm_for_compare(tag_get("IART")) == _norm_for_compare(expected["artist"]) or \
-                                          _norm_for_compare(tag_get("artist")) == _norm_for_compare(expected["artist"])
+                        result["artist"] = _norm_for_compare(
+                            tag_get("IART")
+                        ) == _norm_for_compare(expected["artist"]) or _norm_for_compare(
+                            tag_get("artist")
+                        ) == _norm_for_compare(expected["artist"])
                     if "date" in result:
-                        result["date"] = _norm_for_compare(tag_get("ICRD")) == _norm_for_compare(expected["date"]) or \
-                                        _norm_for_compare(tag_get("date")) == _norm_for_compare(expected["date"])
+                        result["date"] = _norm_for_compare(
+                            tag_get("ICRD")
+                        ) == _norm_for_compare(expected["date"]) or _norm_for_compare(
+                            tag_get("date")
+                        ) == _norm_for_compare(expected["date"])
                     if "genre" in result:
-                        result["genre"] = _norm_for_compare(tag_get("IGNR")) == _norm_for_compare(expected["genre"])
+                        result["genre"] = _norm_for_compare(
+                            tag_get("IGNR")
+                        ) == _norm_for_compare(expected["genre"])
                     # Comment: ICMT chunk.
                     result["comment"] = bool(tag_get("ICMT") or tag_get("comment"))
                     # WAV/RIFF INFO has no standard chunks for video_id or
@@ -1217,18 +1381,37 @@ def verify_metadata(filepath: str, meta: Metadata) -> dict[str, bool]:
             if ffprobe_bin:
                 try:
                     import json as _json
-                    cmd = [ffprobe_bin, "-v", "quiet", "-print_format", "json", "-show_format", filepath]
+
+                    cmd = [
+                        ffprobe_bin,
+                        "-v",
+                        "quiet",
+                        "-print_format",
+                        "json",
+                        "-show_format",
+                        filepath,
+                    ]
                     # stdin=DEVNULL: ffprobe must never inherit the NDJSON
                     # command pipe (see _embed_ffmpeg note).
-                    r = subprocess.run(cmd, capture_output=True, timeout=10,
-                                       stdin=subprocess.DEVNULL)
+                    r = subprocess.run(
+                        cmd, capture_output=True, timeout=10, stdin=subprocess.DEVNULL
+                    )
                     if r.returncode == 0:
                         j = _json.loads(r.stdout.decode(errors="replace"))
                         tags = j.get("format", {}).get("tags", {}) or {}
                         lower_tags = {str(k).lower(): str(v) for k, v in tags.items()}
-                        for key in ("title", "artist", "album", "date", "genre", "language"):
+                        for key in (
+                            "title",
+                            "artist",
+                            "album",
+                            "date",
+                            "genre",
+                            "language",
+                        ):
                             if key in result:
-                                result[key] = _norm_for_compare(lower_tags.get(key, "")) == _norm_for_compare(expected[key])
+                                result[key] = _norm_for_compare(
+                                    lower_tags.get(key, "")
+                                ) == _norm_for_compare(expected[key])
                         result["comment"] = bool(lower_tags.get("comment"))
                         # WAV/RIFF INFO has no standard chunks for video_id or description.
                         # Remove them from result so they're reported as NOT_SUPPORTED.
@@ -1248,11 +1431,21 @@ def verify_metadata(filepath: str, meta: Metadata) -> dict[str, bool]:
             if ffprobe_bin:
                 try:
                     import json as _json
-                    cmd = [ffprobe_bin, "-v", "quiet", "-print_format", "json", "-show_format", filepath]
+
+                    cmd = [
+                        ffprobe_bin,
+                        "-v",
+                        "quiet",
+                        "-print_format",
+                        "json",
+                        "-show_format",
+                        filepath,
+                    ]
                     # stdin=DEVNULL: ffprobe must never inherit the NDJSON
                     # command pipe (see _embed_ffmpeg note).
-                    r = subprocess.run(cmd, capture_output=True, timeout=10,
-                                       stdin=subprocess.DEVNULL)
+                    r = subprocess.run(
+                        cmd, capture_output=True, timeout=10, stdin=subprocess.DEVNULL
+                    )
                     if r.returncode == 0:
                         j = _json.loads(r.stdout.decode(errors="replace"))
                         tags = j.get("format", {}).get("tags", {}) or {}
@@ -1260,11 +1453,23 @@ def verify_metadata(filepath: str, meta: Metadata) -> dict[str, bool]:
                         # Matroska tags are free-form — _embed_ffmpeg writes
                         # video_id/description as generic -metadata keys and
                         # ffprobe reads them back, so verify them too.
-                        for key in ("title", "artist", "album", "date", "genre", "language",
-                                    "video_id", "description"):
+                        for key in (
+                            "title",
+                            "artist",
+                            "album",
+                            "date",
+                            "genre",
+                            "language",
+                            "video_id",
+                            "description",
+                        ):
                             if key in result:
-                                result[key] = _norm_for_compare(lower_tags.get(key, "")) == _norm_for_compare(expected[key])
-                        result["comment"] = bool(lower_tags.get("comment") or lower_tags.get("description"))
+                                result[key] = _norm_for_compare(
+                                    lower_tags.get(key, "")
+                                ) == _norm_for_compare(expected[key])
+                        result["comment"] = bool(
+                            lower_tags.get("comment") or lower_tags.get("description")
+                        )
                         # Cover art not supported via ffmpeg path — omit from result.
                         return result
                 except Exception:
@@ -1280,6 +1485,7 @@ def verify_metadata(filepath: str, meta: Metadata) -> dict[str, bool]:
 # ══════════════════════════════════════════════════════════════════════════════
 #  Format verification  — reads back the file with mutagen
 # ══════════════════════════════════════════════════════════════════════════════
+
 
 def verify_format(filepath: str, expected_fmt: str) -> tuple[bool, str, int]:
     """
@@ -1299,9 +1505,21 @@ def verify_format(filepath: str, expected_fmt: str) -> tuple[bool, str, int]:
                 if ffprobe_bin and ext in ("mkv", "webm"):
                     try:
                         import json as _j
-                        r = subprocess.run([ffprobe_bin, "-v", "quiet", "-print_format", "json", "-show_format", filepath],
-                                           capture_output=True, timeout=10,
-                                           stdin=subprocess.DEVNULL)
+
+                        r = subprocess.run(
+                            [
+                                ffprobe_bin,
+                                "-v",
+                                "quiet",
+                                "-print_format",
+                                "json",
+                                "-show_format",
+                                filepath,
+                            ],
+                            capture_output=True,
+                            timeout=10,
+                            stdin=subprocess.DEVNULL,
+                        )
                         if r.returncode == 0:
                             j = _j.loads(r.stdout.decode(errors="replace"))
                             fmt_name = j.get("format", {}).get("format_name", "")
@@ -1315,14 +1533,16 @@ def verify_format(filepath: str, expected_fmt: str) -> tuple[bool, str, int]:
                         pass
                 # Extension match is sufficient for local single-user app; log and trust.
                 if ext == expected_fmt or (expected_fmt == "aac" and ext == "m4a"):
-                    applog.info(f"Format verification (fallback by extension): {filepath} -> {ext} matches {expected_fmt}")
+                    applog.info(
+                        f"Format verification (fallback by extension): {filepath} -> {ext} matches {expected_fmt}"
+                    )
                     return True, ext, 0
             applog.warn(f"mutagen returned None for {filepath}")
             return False, "unknown", 0
 
         actual_type = type(f).__name__
         expected_type = _MUTAGEN_TYPE_CHECK.get(expected_fmt, "")
-        ok = (actual_type == expected_type)
+        ok = actual_type == expected_type
 
         bitrate = 0
         if hasattr(f, "info") and hasattr(f.info, "bitrate"):
@@ -1336,6 +1556,7 @@ def verify_format(filepath: str, expected_fmt: str) -> tuple[bool, str, int]:
 
 
 # ── Per-instance yt-dlp logger (thread-safe stderr capture) ──────────────────
+
 
 class _YdlLogCollector:
     """Per-instance yt-dlp `logger`.
@@ -1395,21 +1616,21 @@ class AudioDownloadEngine:
 
     def __init__(
         self,
-        output_dir:     str   = "downloads",
-        audio_format:   str   = "opus",
-        quality:        str   = "high",
-        mode:           str   = "audio",
-        embed_metadata: bool  = True,
-        cover_art:      bool  = True,
-        trim_start:     Optional[float] = None,
-        trim_end:       Optional[float] = None,
-        progress_cb:    Optional[ProgressCB] = None,
-        cancel_event:   Optional[threading.Event] = None,
+        output_dir: str = "downloads",
+        audio_format: str = "opus",
+        quality: str = "high",
+        mode: str = "audio",
+        embed_metadata: bool = True,
+        cover_art: bool = True,
+        trim_start: Optional[float] = None,
+        trim_end: Optional[float] = None,
+        progress_cb: Optional[ProgressCB] = None,
+        cancel_event: Optional[threading.Event] = None,
     ) -> None:
-        self.output_dir     = output_dir
-        self.audio_format   = audio_format
-        self.quality        = quality
-        self.mode           = mode
+        self.output_dir = output_dir
+        self.audio_format = audio_format
+        self.quality = quality
+        self.mode = mode
         # P2-9: fail fast on an unknown audio format. The old code silently
         # coerced the postprocessor to opus while the progress hook and file
         # resolution still looked for the requested extension — an unsupported
@@ -1420,19 +1641,19 @@ class AudioDownloadEngine:
                 f"(supported: {', '.join(sorted(AUDIO_FORMATS))})"
             )
         self.embed_metadata = embed_metadata
-        self.cover_art      = cover_art
-        self.trim_start     = trim_start
-        self.trim_end       = trim_end
-        self._progress_cb   = progress_cb
-        self._cancel_event  = cancel_event or threading.Event()
-        self._tracker       = _SpeedTracker()
+        self.cover_art = cover_art
+        self.trim_start = trim_start
+        self.trim_end = trim_end
+        self._progress_cb = progress_cb
+        self._cancel_event = cancel_event or threading.Event()
+        self._tracker = _SpeedTracker()
         self._hook_filepath: str | None = None
         self._hook_source_filepath: str | None = None
-        self._ydl_pre_path:  str | None = None
-        self._last_stderr:   str = ""
-        self._ffmpeg_dir:   str | None = None
-        self._ffmpeg_bin:   str | None = None
-        self._ffprobe_bin:  str | None = None
+        self._ydl_pre_path: str | None = None
+        self._last_stderr: str = ""
+        self._ffmpeg_dir: str | None = None
+        self._ffmpeg_bin: str | None = None
+        self._ffprobe_bin: str | None = None
         ff_result = self._find_ffmpeg()
         if ff_result:
             self._ffmpeg_dir, self._ffmpeg_bin, self._ffprobe_bin = ff_result
@@ -1441,12 +1662,17 @@ class AudioDownloadEngine:
             # which use absolute paths anyway. Stop mutating process-global
             # os.environ (5 concurrent constructors used to race on it); keep
             # a guarded setdefault so an absolute ffmpeg is still discoverable.
-            if self._ffmpeg_dir and self._ffmpeg_bin and os.path.isabs(self._ffmpeg_bin):
+            if (
+                self._ffmpeg_dir
+                and self._ffmpeg_bin
+                and os.path.isabs(self._ffmpeg_bin)
+            ):
                 os.environ.setdefault("FFMPEG_PATH", self._ffmpeg_dir)
         self._deno_bin: str | None = None
         deno_result = self._find_deno()
         if deno_result:
             self._deno_bin = deno_result
+
     # ── FFmpeg detection (cached) ──────────────────────────────────────────────
 
     _FFMPEG_CACHE: tuple[str, str, str] | None = None
@@ -1468,10 +1694,11 @@ class AudioDownloadEngine:
             return cache if cache[0] else None
 
         is_win = os.name == "nt"
+
         def _check(path: str) -> tuple[str, str, str] | None:
             if not path:
                 return None
-            ffmpeg  = os.path.join(path, "ffmpeg.exe"  if is_win else "ffmpeg")
+            ffmpeg = os.path.join(path, "ffmpeg.exe" if is_win else "ffmpeg")
             ffprobe = os.path.join(path, "ffprobe.exe" if is_win else "ffprobe")
             if os.path.isfile(ffmpeg) and os.path.isfile(ffprobe):
                 return (path, ffmpeg, ffprobe)
@@ -1560,7 +1787,9 @@ class AudioDownloadEngine:
         # 1. DENO_PATH
         env_path = os.environ.get("DENO_PATH")
         if env_path:
-            candidate = os.path.join(env_path, exe) if os.path.isdir(env_path) else env_path
+            candidate = (
+                os.path.join(env_path, exe) if os.path.isdir(env_path) else env_path
+            )
             if os.path.isfile(candidate):
                 AudioDownloadEngine._DENO_CACHE = candidate
                 return candidate
@@ -1601,7 +1830,9 @@ class AudioDownloadEngine:
                 AudioDownloadEngine._DENO_CACHE = path
                 return path
 
-        applog.warn("Deno not found — yt-dlp will run without JS runtime (degraded extraction)")
+        applog.warn(
+            "Deno not found — yt-dlp will run without JS runtime (degraded extraction)"
+        )
         AudioDownloadEngine._DENO_CACHE = ""
         return None
 
@@ -1618,10 +1849,19 @@ class AudioDownloadEngine:
     # on 2026.08.19: brave/chrome/chromium/edge/firefox/opera/safari/vivaldi/
     # whale). Anything else fails deep inside yt-dlp with an opaque error —
     # reject it here with the valid list instead of a confusing crash.
-    _SUPPORTED_COOKIE_BROWSERS = frozenset({
-        "brave", "chrome", "chromium", "edge", "firefox",
-        "opera", "safari", "vivaldi", "whale",
-    })
+    _SUPPORTED_COOKIE_BROWSERS = frozenset(
+        {
+            "brave",
+            "chrome",
+            "chromium",
+            "edge",
+            "firefox",
+            "opera",
+            "safari",
+            "vivaldi",
+            "whale",
+        }
+    )
 
     @staticmethod
     def _find_cookies() -> dict:
@@ -1718,16 +1958,16 @@ class AudioDownloadEngine:
         back-off sleep to the remaining budget.
         """
         opts = {
-            "quiet":         True,
-            "no_warnings":   True,
-            "noplaylist":    True,
+            "quiet": True,
+            "no_warnings": True,
+            "noplaylist": True,
             "skip_download": True,
             # F-11: a probe is interactive — the old inner machinery (20 s
             # socket, retries 5, extractor 3) times THREE outer attempts meant
             # minutes of silence before the error surfaced. 15/3/2 keeps the
             # same resilience shape with a practical ceiling.
             "socket_timeout": 15,
-            "retries":        3,
+            "retries": 3,
             "extractor_retries": 2,
             "geo_bypass": True,
             # BOT-FIX: same pacing/cookies as downloads (see _build_opts).
@@ -1826,7 +2066,7 @@ class AudioDownloadEngine:
             # the breaker from the ORIGINAL error before it relabels this as a
             # ProbeTimeout — a late bot-check must still trip cooldown.
             if is_bot_detection_error(last_err):
-                applog.log_probe_error(url, "BotDetectionError", last_err)
+                applog.log_probe_error(url, BOT_DETECTION_ERROR, last_err)
                 return None, f"{last_err}\n\n{bot_fix_hint()}"
             timeout_msg = "Probe timed out after 60s."
             applog.log_probe_error(url, "ProbeTimeout", timeout_msg)
@@ -1839,14 +2079,16 @@ class AudioDownloadEngine:
             last_err = f"{last_err}\n\n{bot_fix_hint()}"
         return None, last_err
 
-    def download(self, url: str, info: dict | None = None,
-                 retry_cb=None) -> DownloadResult:
+    def download(
+        self, url: str, info: dict | None = None, retry_cb=None
+    ) -> DownloadResult:
         """Download and apply the same cancellation signal to FFmpeg children."""
         with _ffmpeg_cancellation_scope(self._cancel_event):
             return self._download_with_retry(url, info, retry_cb)
 
-    def _download_with_retry(self, url: str, info: dict | None = None,
-                             retry_cb=None) -> DownloadResult:
+    def _download_with_retry(
+        self, url: str, info: dict | None = None, retry_cb=None
+    ) -> DownloadResult:
         """Download with automatic retry (exponential back-off).
 
         `retry_cb(attempt, delay_seconds, error_msg)` is invoked before each
@@ -1869,7 +2111,9 @@ class AudioDownloadEngine:
                         (self._hook_source_filepath, "cancelled download intermediate"),
                     ):
                         if output_path:
-                            self._remove_cancelled_download_file(output_path, description)
+                            self._remove_cancelled_download_file(
+                                output_path, description
+                            )
                 # BOT-FIX: hammering the same URL while the bot-check is active
                 # makes the IP look MORE automated, not less. Fail fast with
                 # the actionable hint instead of burning all retries.
@@ -1878,8 +2122,10 @@ class AudioDownloadEngine:
                 if not retry.should_retry(exc):
                     break
                 delay = retry.next_delay()
-                applog.warn(f"Download attempt failed, retrying in {delay:.1f}s: "
-                            f"{str(exc)[:120]}")
+                applog.warn(
+                    f"Download attempt failed, retrying in {delay:.1f}s: "
+                    f"{str(exc)[:120]}"
+                )
                 if retry_cb is not None:
                     try:
                         retry_cb(retry._attempt, delay, str(exc)[:300])
@@ -1892,21 +2138,27 @@ class AudioDownloadEngine:
                     error_msg = "Download cancelled by user."
                     applog.log_download_error(url, "Cancelled", error_msg)
                     return DownloadResult(
-                        success=False, url=url,
-                        error=error_msg, error_type="Cancelled",
+                        success=False,
+                        url=url,
+                        error=error_msg,
+                        error_type="Cancelled",
                     )
 
-        error_msg  = str(last_exc)
+        error_msg = str(last_exc)
         error_type = classify_error_type(error_msg)
-        if error_type == "BotDetectionError":
+        if error_type == BOT_DETECTION_ERROR:
             error_msg = f"{error_msg}\n\n{bot_fix_hint()}"
         applog.log_download_error(url, error_type, error_msg)
         return DownloadResult(
-            success=False, url=url,
-            error=error_msg, error_type=error_type,
+            success=False,
+            url=url,
+            error=error_msg,
+            error_type=error_type,
         )
 
-    def _remove_cancelled_download_file(self, output_path: str, description: str) -> None:
+    def _remove_cancelled_download_file(
+        self, output_path: str, description: str
+    ) -> None:
         output_root = os.path.normcase(os.path.realpath(self.output_dir))
         candidate = os.path.normcase(os.path.realpath(output_path))
         try:
@@ -1918,31 +2170,35 @@ class AudioDownloadEngine:
             if os.path.getmtime(candidate) < self._download_started:
                 return
             os.remove(candidate)
-            applog.info(f"Removed {description} after cancellation: {os.path.basename(candidate)}")
+            applog.info(
+                f"Removed {description} after cancellation: {os.path.basename(candidate)}"
+            )
         except FileNotFoundError:
             pass
         except OSError as exc:
-            applog.error(f"Could not remove incomplete FFmpeg output after cancellation: {exc}")
+            applog.error(
+                f"Could not remove incomplete FFmpeg output after cancellation: {exc}"
+            )
 
     # ── yt-dlp options ─────────────────────────────────────────────────────────
 
     def _build_opts(self) -> dict:
         opts: dict = {
-            "outtmpl":   os.path.join(self.output_dir, "%(title)s.%(ext)s"),
+            "outtmpl": os.path.join(self.output_dir, "%(title)s.%(ext)s"),
             # ── Stability ──────────────────────────────────────────────────────
             # F-07: an explicit overwrite policy beats yt-dlp's implicit default.
             # Skipping keeps the first file untouched (no partial overwrite), and
             # the skip DETECTION below turns "silently reused an old file" into
             # an honest warning instead of a fake re-download success.
             "overwrites": False,
-            "quiet":              True,
-            "no_warnings":        True,
-            "noplaylist":         True,
-            "geo_bypass":         True,
-            "socket_timeout":     30,
-            "retries":            10,
-            "fragment_retries":   10,
-            "extractor_retries":  5,
+            "quiet": True,
+            "no_warnings": True,
+            "noplaylist": True,
+            "geo_bypass": True,
+            "socket_timeout": 30,
+            "retries": 10,
+            "fragment_retries": 10,
+            "extractor_retries": 5,
             "file_access_retries": 5,
             # BOT-FIX: pace requests so rapid successive probes/downloads stop
             # tripping YouTube's "Sign in to confirm you're not a bot" throttle.
@@ -1954,8 +2210,8 @@ class AudioDownloadEngine:
             # NOTE: the subtitle key is sleep_interval_subtitles (not
             # sleep_subtitles) — verified against yt-dlp 2026.08.19 source.
             "sleep_interval_requests": 2,
-            "sleep_interval":        1,
-            "max_sleep_interval":    5,
+            "sleep_interval": 1,
+            "max_sleep_interval": 5,
             "sleep_interval_subtitles": 1,
             # BOT-FIX: authenticated cookies bypass the anonymous-IP bot check.
             # Resolved once per engine instance (see _find_cookies) from
@@ -1984,7 +2240,9 @@ class AudioDownloadEngine:
                         f"Unsupported video container '{self.audio_format}'. "
                         f"Valid formats: {', '.join(sorted(_VALID_VIDEO_CONTAINERS))}."
                     )
-                q = VIDEO_QUALITY_PRESETS.get(self.quality, VIDEO_QUALITY_PRESETS["high"])
+                q = VIDEO_QUALITY_PRESETS.get(
+                    self.quality, VIDEO_QUALITY_PRESETS["high"]
+                )
                 opts["format"] = q["format"]
                 opts["merge_output_format"] = self.audio_format
             else:
@@ -2000,11 +2258,13 @@ class AudioDownloadEngine:
             q = QUALITY_PRESETS.get(self.quality, QUALITY_PRESETS["high"])
             ext = AUDIO_FORMATS.get(self.audio_format, "opus")
             opts["format"] = q["format"]
-            opts["postprocessors"] = [{
-                "key":              "FFmpegExtractAudio",
-                "preferredcodec":   ext,
-                "preferredquality": q["preferredquality"],
-            }]
+            opts["postprocessors"] = [
+                {
+                    "key": "FFmpegExtractAudio",
+                    "preferredcodec": ext,
+                    "preferredquality": q["preferredquality"],
+                }
+            ]
 
         return opts
 
@@ -2015,14 +2275,21 @@ class AudioDownloadEngine:
 
         status = d.get("status")
         if status == "downloading":
-            total      = d.get("total_bytes") or d.get("total_bytes_estimate") or 0
+            total = d.get("total_bytes") or d.get("total_bytes_estimate") or 0
             downloaded = d.get("downloaded_bytes", 0)
-            speed      = float(d.get("speed") or 0.0)
+            speed = float(d.get("speed") or 0.0)
             # NaN/Inf would serialize as a bare `NaN` token in the NDJSON
             # channel and break the Node side's strict JSON.parse — clamp.
             if not math.isfinite(speed):
                 speed = 0.0
-            filename   = os.path.basename(d.get("filename", ""))
+            filename = os.path.basename(d.get("filename", ""))
+            # Remember the in-flight target so cancellation can delete the
+            # partial file. yt-dlp exposes the .part path as `tmpfilename`
+            # (its `filename` is the final target, which may not exist yet).
+            # Without this a cancel left 1 KB *.part leftovers in downloads/.
+            in_flight = d.get("tmpfilename") or d.get("filename")
+            if in_flight:
+                self._hook_source_filepath = in_flight
             self._tracker.record(speed)
             if self._progress_cb:
                 self._progress_cb("downloading", downloaded, total, speed, filename)
@@ -2051,8 +2318,8 @@ class AudioDownloadEngine:
             )
         os.makedirs(self.output_dir, exist_ok=True)
         self._hook_filepath = None
-        self._ydl_pre_path  = None
-        self._tracker       = _SpeedTracker()
+        self._ydl_pre_path = None
+        self._tracker = _SpeedTracker()
         # Record when this download started so the filepath fallback can prefer
         # files created during this download rather than an unrelated file.
         # MUST be wall-clock epoch time: it is compared against
@@ -2066,7 +2333,9 @@ class AudioDownloadEngine:
 
         opts = self._build_opts()
 
-        expected_height = _HEIGHT_MAP.get(self.quality, 0) if self.mode == "video" else 0
+        expected_height = (
+            _HEIGHT_MAP.get(self.quality, 0) if self.mode == "video" else 0
+        )
         has_retried = False
         # N-03: duplicate-title collision handling — see the resolve step in
         # the loop below. One retry, never deletes or overwrites user files.
@@ -2101,7 +2370,9 @@ class AudioDownloadEngine:
             except Exception:
                 captured = "\n".join(collector.lines)
                 if captured.strip():
-                    applog.error(f"yt-dlp errors during extract_info: {captured[-2000:]}")
+                    applog.error(
+                        f"yt-dlp errors during extract_info: {captured[-2000:]}"
+                    )
                 raise
             finally:
                 self._last_stderr = "\n".join(collector.lines)
@@ -2179,7 +2450,9 @@ class AudioDownloadEngine:
                     "id-suffixed template to keep both videos' files distinct."
                 )
                 collision_retried = True
-                opts["outtmpl"] = os.path.join(self.output_dir, "%(title)s [%(id)s].%(ext)s")
+                opts["outtmpl"] = os.path.join(
+                    self.output_dir, "%(title)s [%(id)s].%(ext)s"
+                )
                 info = None
                 continue
             if reused_preexisting:
@@ -2215,15 +2488,20 @@ class AudioDownloadEngine:
                 metadata_verify = verify_metadata(filepath, meta)
                 metadata_fields = {
                     k: str(v) if not isinstance(v, str) else v
-                    for k, v in asdict(meta).items() if v
+                    for k, v in asdict(meta).items()
+                    if v
                 }
 
             ext = os.path.splitext(filepath)[1].lower()
             metadata_container = _CONTAINER_NAMES.get(ext, ext.lstrip(".").upper())
             # WAV/MKV/WebM embedding and verification go through FFmpeg/ffprobe,
             # not mutagen — report the engine that actually did the work.
-            metadata_engine = "FFmpeg" if ext in (".mkv", ".webm", ".wav") else "Mutagen"
-            metadata_cover_art = bool(thumb_ok and self.cover_art and meta.thumbnail_url)
+            metadata_engine = (
+                "FFmpeg" if ext in (".mkv", ".webm", ".wav") else "Mutagen"
+            )
+            metadata_cover_art = bool(
+                thumb_ok and self.cover_art and meta.thumbnail_url
+            )
 
             # Re-measure size after metadata embedding
             try:
@@ -2235,12 +2513,12 @@ class AudioDownloadEngine:
         fmt_ok, actual_type, bitrate = verify_format(filepath, self.audio_format)
 
         applog.log_download_success(
-            title      = info.get("title", "?"),
-            filepath   = filepath,
-            file_size  = file_size,
-            duration   = float(info.get("duration") or 0),
-            avg_speed  = self._tracker.avg_speed,
-            elapsed    = self._tracker.elapsed,
+            title=info.get("title", "?"),
+            filepath=filepath,
+            file_size=file_size,
+            duration=float(info.get("duration") or 0),
+            avg_speed=self._tracker.avg_speed,
+            elapsed=self._tracker.elapsed,
         )
 
         # F-07: yt-dlp skips the transfer when the target already exists
@@ -2263,28 +2541,28 @@ class AudioDownloadEngine:
             )
 
         return DownloadResult(
-            success            = True,
-            url                = url,
-            title              = info.get("title", "Unknown"),
-            uploader           = info.get("uploader", "") or info.get("channel", ""),
-            filepath           = filepath,
-            filename           = os.path.basename(filepath),
-            fmt                = self.audio_format,
-            file_size          = file_size,
-            duration           = float(info.get("duration") or 0),
-            video_id           = info.get("id", ""),
-            avg_speed          = self._tracker.avg_speed,
-            peak_speed         = self._tracker.peak_speed,
-            warnings           = " — ".join(warnings),
-            elapsed            = self._tracker.elapsed,
-            bitrate            = bitrate,
-            thumbnail_ok       = thumb_ok,
-            format_ok          = fmt_ok,
-            metadata_fields    = metadata_fields,
-            metadata_verify    = metadata_verify,
-            metadata_engine    = metadata_engine,
-            metadata_container = metadata_container,
-            metadata_cover_art = metadata_cover_art,
+            success=True,
+            url=url,
+            title=info.get("title", "Unknown"),
+            uploader=info.get("uploader", "") or info.get("channel", ""),
+            filepath=filepath,
+            filename=os.path.basename(filepath),
+            fmt=self.audio_format,
+            file_size=file_size,
+            duration=float(info.get("duration") or 0),
+            video_id=info.get("id", ""),
+            avg_speed=self._tracker.avg_speed,
+            peak_speed=self._tracker.peak_speed,
+            warnings=" — ".join(warnings),
+            elapsed=self._tracker.elapsed,
+            bitrate=bitrate,
+            thumbnail_ok=thumb_ok,
+            format_ok=fmt_ok,
+            metadata_fields=metadata_fields,
+            metadata_verify=metadata_verify,
+            metadata_engine=metadata_engine,
+            metadata_container=metadata_container,
+            metadata_cover_art=metadata_cover_art,
         )
 
     def _resolve_filepath(self, info: dict) -> str:
@@ -2319,7 +2597,7 @@ class AudioDownloadEngine:
 
         # 2. Computed from sanitised title
         safe_title = sanitize_filename(title)
-        computed   = os.path.join(self.output_dir, f"{safe_title}.{ext}")
+        computed = os.path.join(self.output_dir, f"{safe_title}.{ext}")
         if os.path.exists(computed):
             return computed
 
@@ -2327,7 +2605,11 @@ class AudioDownloadEngine:
         # Prefer this deterministic source before scanning a shared directory.
         requested = info.get("requested_downloads")
         if isinstance(requested, list) and requested:
-            filepath = requested[-1].get("filepath") if isinstance(requested[-1], dict) else None
+            filepath = (
+                requested[-1].get("filepath")
+                if isinstance(requested[-1], dict)
+                else None
+            )
             if isinstance(filepath, str) and os.path.exists(filepath):
                 return filepath
 
@@ -2367,14 +2649,23 @@ class AudioDownloadEngine:
         base, ext = os.path.splitext(filepath)
         tmp = f"{base}.trim.tmp{ext}"
         cmd = [
-            ffmpeg, "-nostdin", "-y", "-i", filepath,
-            "-ss", str(self.trim_start),
-            "-to", str(self.trim_end),
-            "-c", "copy", tmp,
+            ffmpeg,
+            "-nostdin",
+            "-y",
+            "-i",
+            filepath,
+            "-ss",
+            str(self.trim_start),
+            "-to",
+            str(self.trim_end),
+            "-c",
+            "copy",
+            tmp,
         ]
         try:
-            r = subprocess.run(cmd, capture_output=True, timeout=120,
-                               stdin=subprocess.DEVNULL)
+            r = subprocess.run(
+                cmd, capture_output=True, timeout=120, stdin=subprocess.DEVNULL
+            )
             if r.returncode == 0 and os.path.exists(tmp):
                 os.replace(tmp, filepath)
                 applog.info(f"Trim applied: {self.trim_start}s – {self.trim_end}s")

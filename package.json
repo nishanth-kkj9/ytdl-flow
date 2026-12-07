@@ -28,7 +28,7 @@
     "lint:fix": "eslint src --fix",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:smoke": "node test-smoke.mjs"
+    "test:smoke": "node scripts/smoke.mjs"
   },
   "dependencies": {
     "@fontsource/jetbrains-mono": "^5.3.0",

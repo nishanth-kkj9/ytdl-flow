@@ -82,7 +82,7 @@ sequenceDiagram
 - **Events:** `src/hooks/useEngineEvents.ts` consumes WebSocket events with a
   terminal-result guard (cancelled rows are never overwritten).
 - **API access:** `src/api/transport.ts` — the only fetch/WS client; origin and
-  URL handling shared with the server via `src/components/urlRegex.ts` parity
+  URL handling shared with the server via `src/lib/urlRegex.ts` parity
   tests.
 - **Components:** header, URL input, confirm dialog, metadata panel, queue,
   log panel (pinned auto-scroll), history drawer, error boundary.
@@ -108,7 +108,10 @@ sequenceDiagram
     errors, engine restart policy.
   - `historyService.mjs` + `historyPersistence.mjs` — JSON-file history
     (`web/data/history.json`) with atomic temp-file + rename writes and
-    server-side persistence across restarts.
+    server-side persistence across restarts. The newest 100 records stay in
+    the live file; older ones move to `history.json.archive.json` (bounded at
+    1000) so hitting the cap never destroys user data. "Clear history" deletes
+    both files.
 
 ## Windows desktop host (`desktop/`)
 
@@ -183,7 +186,7 @@ guarded client-side.
 - localhost-only binding; Host header validation; WS origin checks
 - strict CSP on served pages (including IPv6 loopback `connect-src`)
 - URL allowlisting (YouTube-only) shared regex parity between client and server
-- rate limiting; input validation (`web/validate.mjs`)
+- rate limiting; input validation (`web/lib/validate.mjs`)
 - pinned dependencies (`requirements.lock`, npm lockfiles); CI audits
 
 Details: `docs/codebase/CONCERNS.md` and README "Security Considerations".

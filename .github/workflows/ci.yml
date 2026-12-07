@@ -71,7 +71,7 @@ jobs:
         run: npm ci
 
       - name: Syntax check server modules
-        run: node --check web/server.mjs && node --check web/config.mjs && node --check web/eventBus.mjs && node --check web/validate.mjs
+        run: node --check web/server.mjs && node --check web/config.mjs && node --check web/lib/eventBus.mjs && node --check web/lib/validate.mjs
 
       - name: Syntax check routes
         run: node --check web/routes/probe.mjs && node --check web/routes/download.mjs && node --check web/routes/history.mjs && node --check web/routes/status.mjs && node --check web/routes/restart.mjs
@@ -183,7 +183,7 @@ jobs:
           exit 1
 
       - name: Run smoke tests
-        run: node test-smoke.mjs
+        run: node scripts/smoke.mjs
 
   windows-desktop:
     name: Windows desktop (WinUI 3)

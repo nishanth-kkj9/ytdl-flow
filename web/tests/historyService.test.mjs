@@ -54,28 +54,61 @@ async function makeService() {
   console.log("✓ upsert by id");
 }
 
-// Test 4: history is capped at 100 records
+// Test 4: history is capped at 100 records, and records past the cap are
+// MOVED to the sidecar archive instead of being destroyed.
 {
-  const { svc } = await makeService();
+  const { svc, dir } = await makeService();
   for (let i = 0; i < 120; i++) {
     await svc.saveRecord({ id: `id-${i}`, title: `T${i}` });
   }
   const records = await svc.loadHistory();
   assert.strictEqual(records.length, 100, "History should be capped at 100");
   assert.strictEqual(records[0].id, "id-119", "Newest should be kept");
-  console.log("✓ 100-record cap");
+  const archived = JSON.parse(
+    await fs.readFile(path.join(dir, "history.json.archive.json"), "utf8"),
+  );
+  assert.strictEqual(archived.length, 20, "All 20 evicted records should be archived");
+  assert.strictEqual(archived[0].id, "id-19", "Archive keeps newest evicted first");
+  assert.strictEqual(archived[19].id, "id-0", "Oldest evicted record is preserved");
+  console.log("✓ 100-record cap + evicted records archived");
 }
 
-// Test 5: clear empties the file
+// Test 4b: the archive survives a restart and stays bounded
 {
-  const { svc, file } = await makeService();
-  await svc.saveRecord({ id: "a", title: "A" });
+  const { svc, file, dir } = await makeService();
+  const archiveFile = `${file}.archive.json`;
+  const seeded = Array.from({ length: 100 }, (_, i) => ({ id: `r-${i}`, title: `R${i}` }));
+  const oldArchive = Array.from({ length: 1000 }, (_, i) => ({ id: `old-${i}`, title: `O${i}` }));
+  await fs.writeFile(file, JSON.stringify(seeded), "utf8");
+  await fs.writeFile(archiveFile, JSON.stringify(oldArchive), "utf8");
+
+  await svc.init();
+  assert.strictEqual(svc.archived.length, 1000, "Archive loads on init");
+  await svc.saveRecord({ id: "newest", title: "Newest" });
+
+  const archived = JSON.parse(await fs.readFile(archiveFile, "utf8"));
+  assert.strictEqual(archived.length, 1000, "Archive must stay bounded at 1000");
+  assert.strictEqual(archived[0].id, "r-99", "Newly evicted record goes to the front");
+  assert.ok(!archived.some((r) => r.id === "old-999"), "Oldest archived record is dropped");
+  assert.strictEqual((await svc.loadHistory())[0].id, "newest", "History still capped and ordered");
+  console.log("✓ archive reloads and stays bounded");
+}
+
+// Test 5: clear empties the file (and the archive — "clear" means delete)
+{
+  const { svc, file, dir } = await makeService();
+  for (let i = 0; i < 105; i++) {
+    await svc.saveRecord({ id: `a-${i}`, title: `A${i}` });
+  }
+  const archiveFile = path.join(dir, "history.json.archive.json");
+  assert.ok(await fs.stat(archiveFile), "Eviction should have produced an archive");
   await svc.clear();
   const records = await svc.loadHistory();
   assert.strictEqual(records.length, 0, "Clear should empty history");
   const raw = await fs.readFile(file, "utf8");
   assert.strictEqual(JSON.parse(raw).length, 0, "File should be empty after clear");
-  console.log("✓ clear");
+  await assert.rejects(fs.stat(archiveFile), "Clear must also delete the archive");
+  console.log("✓ clear (history + archive)");
 }
 
 // Test 6: concurrent saves do not clobber (write-queue serialization)

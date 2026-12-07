@@ -10,16 +10,18 @@ ytdl-flow/
 │  ├─ api/transport.ts       # sole REST+WS client (invoke/listen/onReconnect)
 │  ├─ components/            # UrlInput, ProbeCard, MetadataPanel, WaveformProgress,
 │  │                         # DrawerPanel, LogPanel, ToastContainer, ConfirmDialog,
-│  │                         # Layout, ModeToggle, SidebarItem, EmptyState, ErrorBoundary, urlRegex
+│  │                         # Layout, ModeToggle, SidebarItem, EmptyState, ErrorBoundary
+│  ├─ lib/                   # pure helpers: utils.ts, urlRegex.ts (+ tests)
 │  ├─ hooks/useEngineEvents.ts  # WS event → store routing (+ terminal-result guard)
 │  ├─ stores/downloadStore.ts   # Zustand queue/history/probe/logs
-│  ├─ types.ts / utils.ts / styles.css / main.tsx / App.tsx
+│  ├─ types.ts / styles.css / main.tsx / App.tsx
 │  └─ *.test.{ts,tsx}        # colocated Vitest suites (11 files, 73 tests)
 ├─ web/                      # Node/Express backend, plain ESM .mjs
 │  ├─ server.mjs             # entry: express + WS + engine spawn + CSP/Host guards
 │  ├─ config.mjs             # .env loader, envInt(), allowedHostsFor/OriginsFor
-│  ├─ validate.mjs           # YouTube URL allowlist + record sanitization
-│  ├─ eventBus.mjs           # internal pub/sub
+│  ├─ lib/
+│  │  ├─ validate.mjs        # YouTube URL allowlist + record sanitization
+│  │  └─ eventBus.mjs        # internal pub/sub
 │  ├─ routes/                # probe, download (+cancel), history, status, restart
 │  ├─ middleware/            # security (origin/rate-limit/wsVerify), static, requestLog
 │  ├─ services/              # engineManager (child+NDJSON bridge), historyService,
@@ -32,7 +34,7 @@ ytdl-flow/
 │  ├─ helpers.py / logger.py # sanitize/format + rotating file log
 │  └─ tests/                 # 6 pytest files, 79 tests collected
 ├─ scripts/dev-all.mjs       # Vite + backend orchestrator w/ port pre-flight
-├─ test-smoke.mjs            # integration smoke (needs running server)
+├─ scripts/smoke.mjs         # integration smoke (needs running server)
 ├─ docs/ / plans/ / references/ / public/branding/ / downloads/ / logs/ / dist/
 ```
 
@@ -44,7 +46,7 @@ ytdl-flow/
 
 ## Directory purposes
 
-`src/components/` presentational + small behavior; `src/api/` transport only; `src/hooks/` WS subscription; `src/stores/` shared state; `web/routes/` one router factory per resource; `web/middleware/` cross-cutting HTTP/WS guards; `web/services/` process + persistence ownership; `python-engine/` all media work (extract/process/tag/verify).
+`src/components/` presentational + small behavior; `src/lib/` pure helpers; `src/api/` transport only; `src/hooks/` WS subscription; `src/stores/` shared state; `web/routes/` one router factory per resource; `web/middleware/` cross-cutting HTTP/WS guards; `web/services/` process + persistence ownership; `web/lib/` shared backend helpers; `python-engine/` all media work (extract/process/tag/verify).
 
 ## Non-obvious / hidden dirs
 

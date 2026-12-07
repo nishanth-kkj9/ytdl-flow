@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { sanitizeHistoryRecord } from "../validate.mjs";
+import { sanitizeHistoryRecord } from "../lib/validate.mjs";
 
 /**
  * history.mjs — GET/POST /api/history

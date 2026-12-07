@@ -130,6 +130,23 @@ def test_breaker_opens_after_three_bot_failures():
         ipc._bot_breaker_success()
 
 
+def test_breaker_uses_the_engine_error_classification():
+    """The breaker must latch on the exact type the engine classifies.
+
+    Both values are compared as strings on the wire; if the engine ever
+    renames its bot-check error type, the breaker would silently stop
+    tripping. Pin the shared constant instead of a duplicated literal.
+    """
+    import engine
+    import ipc_main as ipc
+
+    assert ipc.BOT_DETECTION_ERROR == engine.BOT_DETECTION_ERROR
+    assert (
+        engine.classify_error_type("Sign in to confirm you're not a bot")
+        == ipc.BOT_DETECTION_ERROR
+    )
+
+
 def test_dispatch_safely_contains_killer_command(monkeypatch):
     import ipc_main as ipc
     def boom(_cmd):

@@ -23,9 +23,6 @@ desktop/windows/**/obj/
 **/*.pfx
 **/*.publish.xml
 
-# Rust build artifacts
-/test_reqwest/target/
-
 # Python caches and local environments
 __pycache__
 *.pyc
@@ -73,6 +70,9 @@ web/test-output.txt
 *.njsproj
 *.sln
 *.sw?
+
+# Generated scan artifacts
+docs/codebase/.codebase-scan.txt
 
 # Agent and tool artifacts
 graphify-out

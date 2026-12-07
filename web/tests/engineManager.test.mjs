@@ -231,7 +231,10 @@ function collect(bus, event) {
   assert.strictEqual(mgr.ready, false, "engine must be marked not-ready on exit");
   assert.strictEqual(crashes.length, 1, "non-zero exit should emit engine_crashed");
 
-  // Zero exit (clean stop) also clears tools but must not emit a crash.
+  // Zero exit (unexpected clean exit) also clears tools and is treated as a
+  // crash: an engine that exits on its own has not stopped serving us, so the
+  // bounded restart must run. Deliberate stop()/recover() exits are excluded
+  // by `stopping`/`retiredChildren` (Test 18).
   const bus2 = makeBus();
   const mgr2 = new EngineManager(bus2);
   mgr2.handleEngineMessage({ type: "engine_ready", ffmpeg: true });
@@ -239,7 +242,7 @@ function collect(bus, event) {
   mgr2.spawn = () => {};
   mgr2._onChildExit({}, 0, null);
   assert.strictEqual(mgr2.readyTools, null, "tools must be cleared on clean exit too");
-  assert.strictEqual(crashes2.length, 0, "clean exit must not emit engine_crashed");
+  assert.strictEqual(crashes2.length, 1, "unexpected clean exit must emit engine_crashed");
 }
 
 // Test 12b (IPC versioning): the engine advertises its NDJSON protocol
@@ -468,6 +471,197 @@ function collect(bus, event) {
   ];
   assert.doesNotThrow(() => mgr.flushPending());
   assert.deepStrictEqual(mgr.pendingCommands.map((c) => c.id), ["a", "b", "c"]);
+}
+
+// Test 18 (stability): an unexpected exit with code 0 means the engine died,
+// not that it stopped cleanly — treat it exactly like a crash.
+{
+  const bus = makeBus();
+  const mgr = new EngineManager(bus);
+  mgr.handleEngineMessage({ type: "engine_ready", ffmpeg: true });
+  mgr.child = { kill: () => {} };
+  mgr.stdin = { destroyed: false };
+  mgr.activeDownloadIds.add("dl-clean");
+  let restarted = false;
+  mgr.maybeRestart = () => {
+    restarted = true;
+  };
+
+  const crashes = collect(bus, "engine_crashed");
+  const errors = collect(bus, "error");
+  mgr._onChildExit({}, 0, null);
+
+  assert.strictEqual(crashes.length, 1, "unexpected clean exit must emit engine_crashed");
+  assert.strictEqual(crashes[0].exit_code, 0, "the crash event must carry the real exit code");
+  assert.ok(
+    errors.some((e) => e.id === "dl-clean" && e.error_type === "EngineCrashed"),
+    "in-flight downloads must get a terminal error on a clean crash",
+  );
+  assert.strictEqual(restarted, true, "unexpected clean exit must schedule a restart");
+
+  // A deliberate stop stays silent.
+  const bus2 = makeBus();
+  const mgr2 = new EngineManager(bus2);
+  mgr2.stopping = true;
+  const crashes2 = collect(bus2, "engine_crashed");
+  mgr2._onChildExit({}, 0, null);
+  assert.strictEqual(crashes2.length, 0, "a deliberate stop must not emit engine_crashed");
+
+  console.log("✓ engineManager: clean unexpected exit is treated as a crash");
+}
+
+// Test 19 (stability): a flapping engine that reaches ready and dies quickly
+// must exhaust the restart budget instead of restarting forever, and the
+// delay must back off with a cap.
+{
+  const bus = makeBus();
+  const mgr = new EngineManager(bus, { runtimeConfig: { engineMaxRestarts: 3 } });
+  mgr.maxPendingCommands = 1;
+  mgr.spawn = () => {
+    mgr.child = {};
+    mgr.stdin = { destroyed: false };
+  };
+  const fatal = collect(bus, "fatal_error");
+  const delays = [];
+
+  for (let i = 1; i <= 3; i++) {
+    mgr.handleEngineMessage({ type: "engine_ready" });
+    mgr._onChildExit({}, 1, null);
+    assert.ok(mgr.restartTimer, `attempt ${i} must schedule a restart`);
+    delays.push(mgr.restartTimer._idleTimeout);
+    clearTimeout(mgr.restartTimer);
+    mgr.restartTimer = null;
+  }
+
+  assert.deepStrictEqual(delays, [500, 1000, 2000], "restart delay must back off");
+  assert.strictEqual(fatal.length, 0, "budget not exhausted yet");
+
+  mgr.handleEngineMessage({ type: "engine_ready" });
+  mgr._onChildExit({}, 1, null);
+  assert.strictEqual(fatal.length, 1, "flapping must reach fatal_error after the budget");
+  assert.strictEqual(mgr.restartTimer, null, "no restart is scheduled after fatal");
+
+  // The delay is capped, not unbounded.
+  const capped = new EngineManager(makeBus(), { runtimeConfig: { engineMaxRestarts: 50 } });
+  capped.spawn = () => {};
+  capped.restartAttempts = 20;
+  capped.maybeRestart();
+  assert.strictEqual(capped.restartTimer._idleTimeout, 30000, "restart delay must be capped");
+  clearTimeout(capped.restartTimer);
+
+  console.log("✓ engineManager: flapping engine backs off and reaches fatal_error");
+}
+
+// Test 20 (stability): a stable run resets the restart budget, so a single
+// crash followed by a long healthy run starts the next incident at attempt 1.
+{
+  const mgr = new EngineManager(makeBus(), { runtimeConfig: { engineMaxRestarts: 3 } });
+  mgr.spawn = () => {};
+  mgr.handleEngineMessage({ type: "engine_ready" });
+  mgr._onChildExit({}, 1, null);
+  assert.strictEqual(mgr.restartAttempts, 1, "first crash counts one attempt");
+  clearTimeout(mgr.restartTimer);
+  mgr.restartTimer = null;
+
+  mgr.handleEngineMessage({ type: "engine_ready" });
+  mgr.readySince = Date.now() - 60_000;
+  mgr._onChildExit({}, 1, null);
+  assert.strictEqual(mgr.restartAttempts, 1, "a stable run resets the budget before counting");
+  clearTimeout(mgr.restartTimer);
+
+  console.log("✓ engineManager: stable uptime resets the restart budget");
+}
+
+// Test 21 (stability): a download rejected by the backlog cap must not be
+// tracked as active, or the next crash reports a phantom failure for it.
+{
+  const bus = makeBus();
+  const mgr = new EngineManager(bus);
+  mgr.maxPendingCommands = 1;
+  mgr.child = {};
+  mgr.stdin = null;
+  mgr.ready = false;
+
+  mgr.sendCommand({ cmd: "download", id: "queued-1", url: "https://example.com" });
+  assert.throws(
+    () => mgr.sendCommand({ cmd: "download", id: "rejected-1", url: "https://example.com" }),
+    /backlog full/,
+  );
+  assert.strictEqual(
+    mgr.activeDownloadIds.has("rejected-1"),
+    false,
+    "a rejected download must not be tracked as active",
+  );
+
+  const errors = collect(bus, "error");
+  mgr.spawn = () => {};
+  mgr._onChildExit({}, 1, null);
+  assert.ok(
+    !errors.some((e) => e.id === "rejected-1"),
+    "a rejected download must not get a crash error",
+  );
+  assert.ok(
+    !errors.some((e) => e.id === "queued-1"),
+    "a still-queued download is replayed on respawn, not failed",
+  );
+  assert.deepStrictEqual(
+    mgr.pendingCommands.map((c) => c.id),
+    ["queued-1"],
+    "the queued download must survive the crash",
+  );
+
+  console.log("✓ engineManager: backlog rejection does not leak active download ids");
+}
+
+// Test 22: an oversized NDJSON stdout line is dropped and reported by size —
+// never relayed (truncated) to browsers, and never mistaken for a message.
+{
+  const { PassThrough } = await import("node:stream");
+  const bus = makeBus();
+  const stdout = new PassThrough();
+  const stderr = new PassThrough();
+  const child = {
+    stdout,
+    stderr,
+    stdin: { destroyed: false, write: () => {}, once: () => {} },
+    on: () => {},
+    kill: () => {},
+  };
+  const mgr = new EngineManager(bus, {
+    runtimeConfig: { engineExecutable: "python", engineArgs: [], engineCwd: "." },
+    processSpawn: () => child,
+  });
+  mgr.spawn();
+
+  const logs = collect(bus, "engine_log");
+  const results = collect(bus, "result");
+
+  // Valid JSON that exceeds the 1 MB cap: old behavior truncated it, failed
+  // JSON.parse, and broadcast the ~1 MB prefix as an engine_log line.
+  const oversized = JSON.stringify({ type: "result", id: "big", warnings: "x".repeat(1_000_100) });
+  stdout.write(oversized + "\n");
+  await new Promise((r) => setImmediate(r));
+  await new Promise((r) => setImmediate(r));
+
+  assert.strictEqual(results.length, 0, "an oversized line must not be parsed as a message");
+  assert.strictEqual(logs.length, 1, "the drop must be reported once");
+  assert.match(logs[0].message, /oversized NDJSON line/);
+  assert.match(logs[0].message, new RegExp(`${oversized.length} chars`));
+  assert.ok(logs[0].message.length < 500, "the warning must not carry the payload");
+
+  // A valid small line still works through the same handler.
+  stdout.write(JSON.stringify({ type: "engine_ready", ffmpeg: true }) + "\n");
+  await new Promise((r) => setImmediate(r));
+  assert.strictEqual(mgr.ready, true, "normal NDJSON must still be handled");
+
+  // Long stderr stays useful but bounded.
+  stderr.write("y".repeat(50_000) + "\n");
+  await new Promise((r) => setImmediate(r));
+  const stderrLog = logs[logs.length - 1];
+  assert.ok(stderrLog.message.length < 5_000, "stderr must be clamped");
+  assert.match(stderrLog.message, /truncated 46000 chars/);
+
+  console.log("✓ engineManager: oversized engine lines are dropped, not broadcast");
 }
 
 console.log("All engineManager tests passed.");

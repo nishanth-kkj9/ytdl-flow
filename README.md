@@ -89,7 +89,8 @@ YTDL Flow is a **localhost-only** YouTube downloader that runs entirely on your 
 - **Cover art:** Fetches and embeds highest-resolution YouTube thumbnail automatically
 - **Download queue:** Multiple concurrent downloads with cancel and retry capabilities in the web and native apps
 - **Live progress:** Real-time speed, ETA, animated waveform visualizations
-- **Download history:** Persistent log (capped at 100 records) with file open/reveal
+- **Download history:** Persistent log (newest 100 shown; older records archived to
+  `history.json.archive.json` instead of deleted) with file open/reveal
 - **Bot detection bypass:** Uses multiple YouTube player clients for reliable extraction
 - **Engine diagnostics:** Live event panel showing real-time debug logs and warnings
 
@@ -447,6 +448,7 @@ Connect to `ws://127.0.0.1:3000/ws` for real-time server-to-client events.
 ytdl-flow/
 ├── src/                           # React frontend (TypeScript + Tailwind)
 │   ├── components/                # Reusable UI components
+│   ├── lib/                       # Pure helpers (formatting, URL regex)
 │   ├── api/
 │   │   └── transport.ts           # WebSocket + REST client
 │   ├── hooks/
@@ -458,7 +460,6 @@ ytdl-flow/
 │   ├── App.tsx                    # Root component
 │   ├── main.tsx                   # Entry point
 │   ├── types.ts                   # Shared TypeScript types
-│   ├── utils.ts                   # Helper functions
 │   ├── styles.css                 # Tailwind global styles
 │   └── *.test.ts                  # Unit tests
 │
@@ -469,10 +470,11 @@ ytdl-flow/
 │   │   ├── engineManager.mjs      # Manages Python engine lifecycle
 │   │   ├── historyService.mjs     # Persists/loads download history
 │   │   └── ...
-│   ├── eventBus.mjs               # Internal event emitter
+│   ├── lib/
+│   │   ├── eventBus.mjs           # Internal event emitter
+│   │   └── validate.mjs           # Request validation helpers
 │   ├── server.mjs                 # Express + WebSocket bootstrap
 │   ├── config.mjs                 # Environment & config loader
-│   ├── validate.mjs               # Request validation helpers
 │   ├── tests/
 │   │   └── *.test.mjs             # Unit & integration tests
 │   └── package.json
@@ -495,14 +497,13 @@ ytdl-flow/
 │
 ├── scripts/
 │   ├── dev-all.mjs                # Orchestrate frontend + backend together
-│   └── ...
+│   └── smoke.mjs                  # Integration smoke tests
 │
 ├── desktop/
 │   ├── backend-runner-stdio.mjs   # Supervised Node backend for WinUI
 │   ├── windows/                    # Native WinUI 3 shell and service tests
 │   └── ...                         # Retained Electron sources and scripts
 ├── public/branding/                # Web icon derivative and Windows ICO
-├── test-smoke.mjs                 # Integration smoke tests
 ├── eslint.config.js               # ESLint configuration
 ├── tsconfig.json                  # TypeScript configuration
 ├── vite.config.ts                 # Vite build configuration

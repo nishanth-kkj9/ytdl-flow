@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useDownloadStore } from "../stores/downloadStore";
 import { ModeToggle } from "./ModeToggle";
 import { FormatQualitySelects } from "./FormatQualitySelects";
-import { YOUTUBE_REGEX, extractVideoId } from "./urlRegex";
+import { YOUTUBE_REGEX, extractVideoId } from "../lib/urlRegex";
 
 const audioFormats = [
   { value: "mp3", label: "MP3" },
@@ -113,9 +113,9 @@ export function UrlInput() {
     <section className="card overflow-hidden">
       <div className="p-5">
         <label htmlFor="url-input" className="sr-only">YouTube URL</label>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <div
-            className={`flex flex-1 items-center gap-3 rounded-2xl border bg-bg px-4 py-3 transition-all duration-200 ${
+            className={`flex w-full min-w-0 items-center gap-3 rounded-2xl border bg-bg px-4 py-3 transition-all duration-200 sm:w-auto sm:flex-1 ${
               isValid
                 ? "border-accent-video/30 shadow-[0_0_20px_rgba(0,184,212,0.04)]"
                 : "border-border"

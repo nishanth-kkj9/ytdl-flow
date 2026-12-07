@@ -46,7 +46,7 @@ node:test suites.
 
 ### Consequences
 Less compile-time safety in `web/`; mitigated by tests and strict validation
-(`web/validate.mjs`).
+(`web/lib/validate.mjs`).
 
 ---
 
@@ -67,6 +67,11 @@ localhost scale.
 ### Consequences
 No concurrent multi-user writes; no query engine. Schema additions (e.g.
 thumbnails — N-11) must remain backward-compatible with existing files.
+
+ADR-003 revision: the 100-record cap trims the live file but moves trimmed
+records to `history.json.archive.json` (bounded at 1000) with a warning,
+instead of deleting them. Live testing showed the old trim destroyed real user
+history. `DELETE /api/history` removes both files.
 
 ---
 

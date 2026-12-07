@@ -1,7 +1,7 @@
 import assert from "node:assert";
 import http from "node:http";
 import express from "express";
-import { sanitizeHistoryRecord, parseTimestamp } from "../validate.mjs";
+import { sanitizeHistoryRecord, parseTimestamp } from "../lib/validate.mjs";
 import { historyRouter } from "../routes/history.mjs";
 import { restartRouter } from "../routes/restart.mjs";
 
@@ -151,6 +151,11 @@ function request(app, method, path, body) {
   const res = await request(app, "POST", "/", {});
   assert.strictEqual(res.status, 200);
   assert.strictEqual(res.body.ok, true);
+  // recover() is deferred until the response is flushed so a slow Windows
+  // spawn cannot block the client's acknowledgement.
+  for (let i = 0; i < 50 && recovered === 0; i++) {
+    await new Promise((r) => setTimeout(r, 20));
+  }
   assert.strictEqual(recovered, 1, "recover() should be invoked once");
   console.log("✓ restart route: calls recover()");
 }

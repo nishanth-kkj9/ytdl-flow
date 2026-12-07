@@ -31,7 +31,14 @@ _YDL_PROJECT_ROOT = os.path.dirname(os.path.abspath(__file__))
 _ORIGINAL_STDOUT = sys.stdout
 sys.stdout = sys.stderr
 
-from engine import AudioDownloadEngine, DownloadResult, classify_error_type, _MUTAGEN_OK, _YDL_OK  # noqa: E402
+from engine import (  # noqa: E402
+    BOT_DETECTION_ERROR,
+    AudioDownloadEngine,
+    DownloadResult,
+    classify_error_type,
+    _MUTAGEN_OK,
+    _YDL_OK,
+)
 
 
 # ── Bot-check circuit breaker ────────────────────────────────────────────────
@@ -224,7 +231,7 @@ def _probe(url: str, id_: str, deadline: float | None = None) -> None:
     # down — each attempt would fail AND harden YouTube's IP block.
     blocked = _bot_breaker_check()
     if blocked is not None:
-        _write_error(id_, "BotDetectionError", blocked)
+        _write_error(id_, BOT_DETECTION_ERROR, blocked)
         return
     try:
         engine = AudioDownloadEngine()
@@ -253,7 +260,7 @@ def _probe(url: str, id_: str, deadline: float | None = None) -> None:
             error_type = classify_error_type(error)
             # Latch the breaker from the ORIGINAL classification before the
             # deadline relabel below, so a late bot-check still trips cooldown.
-            if error_type == "BotDetectionError":
+            if error_type == BOT_DETECTION_ERROR:
                 _bot_breaker_failure(error)
             if deadline is not None and time.monotonic() >= deadline:
                 error_type = "ProbeTimeout"
@@ -309,7 +316,7 @@ def _run_download(id_: str, url: str, audio_format: str, quality: str, output_di
             _bot_breaker_success()
             _write_result(id_, result)
         else:
-            if (result.error_type or "") == "BotDetectionError":
+            if (result.error_type or "") == BOT_DETECTION_ERROR:
                 _bot_breaker_failure(result.error or "")
             _write_error(id_, result.error_type or "DownloadError", result.error or "Download failed")
     except Exception as exc:
@@ -384,7 +391,7 @@ def _start_download(command: dict[str, Any]) -> None:
     # UI row resolves immediately with the actionable cooldown message.
     blocked = _bot_breaker_check()
     if blocked is not None:
-        _write_error(id_ or "", "BotDetectionError", blocked)
+        _write_error(id_ or "", BOT_DETECTION_ERROR, blocked)
         return
 
     # Register the job synchronously under the lock, BEFORE submitting to the
