@@ -25,6 +25,12 @@ export async function startServer({
   history = historyService,
   logStartup = true,
 } = {}) {
+  // The API has no authentication and a Host header is trivial to forge, so
+  // binding to anything but loopback would expose it to the whole network.
+  if (!["127.0.0.1", "localhost", "::1"].includes(host)) {
+    throw new Error(`Refusing to listen on non-loopback HOST "${host}"`);
+  }
+
   // ── Core services ───────────────────────────────────────────────────────
   await history.init();
   const bus = new EventBus();

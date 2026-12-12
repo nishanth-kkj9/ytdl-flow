@@ -219,6 +219,24 @@ _PROBE_BUDGET_S = 60.0
 _PROBE_TIMEOUT_MESSAGE = "Probe timed out after 60s."
 
 
+_INFO_KEYS = ("title", "uploader", "duration", "thumbnail", "webpage_url", "description")
+_FORMAT_KEYS = ("format_id", "ext", "resolution", "filesize", "fps", "vcodec", "acodec", "abr", "vbr", "tbr")
+
+
+def _public_info(info: dict[str, Any]) -> dict[str, Any]:
+    out = {k: info.get(k) for k in _INFO_KEYS}
+    out["description"] = (out["description"] or "")[:5000]
+    out["formats"] = [
+        {
+            **{k: f.get(k) for k in _FORMAT_KEYS},
+            "channels": f.get("audio_channels"),
+            "audio_sample_rate": f.get("asr"),
+        }
+        for f in info.get("formats") or []
+    ]
+    return out
+
+
 def _probe(url: str, id_: str, deadline: float | None = None) -> None:
     # N-09: the 60 s budget starts when the command is ACCEPTED, not when a
     # worker picks it up. A probe that waited in the 2-worker queue past the
@@ -247,7 +265,7 @@ def _probe(url: str, id_: str, deadline: float | None = None) -> None:
                 "type": "probe_result",
                 "id": id_,
                 "success": True,
-                "info": info,
+                "info": _public_info(info),
             })
         else:
             if not _YDL_OK:
@@ -315,6 +333,10 @@ def _run_download(id_: str, url: str, audio_format: str, quality: str, output_di
         if result.success:
             _bot_breaker_success()
             _write_result(id_, result)
+        elif cancel_event.is_set():
+            # _cancel() already sent the terminal "cancelled" event; an extra
+            # "error" would flip the UI row to "failed".
+            pass
         else:
             if (result.error_type or "") == BOT_DETECTION_ERROR:
                 _bot_breaker_failure(result.error or "")

@@ -29,6 +29,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import threading
 import urllib.request
@@ -310,7 +311,16 @@ class RetryStrategy:
         # attempt, so retrying just wastes 2/4/8s and 4 identical failures.
         if any(
             x in msg
-            for x in ("unsupported", "output file not found", "invalid timestamp")
+            for x in (
+                "unsupported",
+                "output file not found",
+                "invalid timestamp",
+                "video unavailable",
+                "private video",
+                "members-only",
+                "age-restricted",
+                "confirm your age",
+            )
         ):
             return False
         return True
@@ -386,10 +396,6 @@ def is_bot_detection_error(msg: str) -> bool:
         "captcha",
         "too many requests",
         "http error 429",
-        "video unavailable",
-        "age-restricted",
-        "members-only",
-        "private video",
     )
     return any(ind in m for ind in indicators)
 
@@ -1601,6 +1607,20 @@ class _YdlLogCollector:
 ProgressCB = Callable[[str, int, int, float, str], None]
 
 
+_MOVE_LOCK = threading.Lock()
+
+
+def _move_no_clobber(src: str, dest_dir: str) -> str:
+    """Move src into dest_dir, adding " (2)", " (3)"... instead of overwriting."""
+    stem, ext = os.path.splitext(os.path.basename(src))
+    with _MOVE_LOCK:
+        dest, n = os.path.join(dest_dir, stem + ext), 2
+        while os.path.exists(dest):
+            dest, n = os.path.join(dest_dir, f"{stem} ({n}){ext}"), n + 1
+        os.replace(src, dest)
+    return dest
+
+
 class AudioDownloadEngine:
     """
     Standalone yt-dlp wrapper.
@@ -2083,8 +2103,22 @@ class AudioDownloadEngine:
         self, url: str, info: dict | None = None, retry_cb=None
     ) -> DownloadResult:
         """Download and apply the same cancellation signal to FFmpeg children."""
-        with _ffmpeg_cancellation_scope(self._cancel_event):
-            return self._download_with_retry(url, info, retry_cb)
+        final_dir = self.output_dir
+        os.makedirs(final_dir, exist_ok=True)
+        # Work in a private folder so yt-dlp/FFmpeg can never reuse, overwrite
+        # or delete a file the user already has.
+        staging = tempfile.mkdtemp(prefix=".job-", dir=final_dir)
+        self.output_dir = staging
+        try:
+            with _ffmpeg_cancellation_scope(self._cancel_event):
+                result = self._download_with_retry(url, info, retry_cb)
+            if result.success and os.path.dirname(result.filepath) == staging:
+                result.filepath = _move_no_clobber(result.filepath, final_dir)
+                result.filename = os.path.basename(result.filepath)
+            return result
+        finally:
+            self.output_dir = final_dir
+            shutil.rmtree(staging, ignore_errors=True)
 
     def _download_with_retry(
         self, url: str, info: dict | None = None, retry_cb=None
@@ -2525,7 +2559,7 @@ class AudioDownloadEngine:
         # ("has already been downloaded"); report that instead of implying a
         # fresh fetch. F-13: no-FFmpeg video downloads ride a warning too.
         warnings: list[str] = []
-        if "has already been downloaded" in (self._last_stderr or ""):
+        if reused_preexisting and "has already been downloaded" in (self._last_stderr or ""):
             warnings.append("file already existed — not re-downloaded")
         if getattr(self, "_no_ffmpeg_video", False):
             warnings.append(
