@@ -1701,13 +1701,14 @@ class AudioDownloadEngine:
     def _find_ffmpeg() -> tuple[str, str, str] | None:
         """Locate ffmpeg + ffprobe.  Returns (directory, ffmpeg_exe, ffprobe_exe).
 
-        Results are cached after the first call.  Search order:
+        Results are cached after the first call.  Search order (intentionally
+        NO drive-letter or hard-coded-path scans — an unknown ffmpeg binary on
+        some random disk is an attack surface, not a convenience; users with a
+        non-PATH install must set FFMPEG_PATH/FFMPEG_HOME):
           1. FFMPEG_PATH  env var
           2. FFMPEG_HOME  env var
-          3. shutil.which("ffmpeg")
-          4. Beside frozen executable (PyInstaller)
-          5. Known hard-coded paths
-          6. Drive-letter scan
+          3. shutil.which("ffmpeg")  (PATH)
+          4. Beside frozen executable (PyInstaller bundled binary)
         """
         cache = AudioDownloadEngine._FFMPEG_CACHE
         if cache is not None:
@@ -1748,37 +1749,22 @@ class AudioDownloadEngine:
                 AudioDownloadEngine._FFMPEG_CACHE = result
                 return result
 
-        # 4. Beside frozen executable
+        # 4. Beside frozen executable (the bundled binary shipped with the app)
         if getattr(sys, "frozen", False):
             result = _check(os.path.dirname(sys.executable))
             if result:
                 AudioDownloadEngine._FFMPEG_CACHE = result
                 return result
 
-        # 5. Known installation paths
-        for path in [
-            r"E:\program_files\ffmpeg\bin",
-            r"C:\ffmpeg\bin",
-            r"C:\Program Files\ffmpeg\bin",
-            r"E:\ffmpeg\bin",
-            os.path.expanduser(r"~\ffmpeg\bin"),
-            "/usr/bin",
-            "/usr/local/bin",
-        ]:
-            result = _check(path)
-            if result:
-                AudioDownloadEngine._FFMPEG_CACHE = result
-                return result
-
-        # 6. Drive-letter scan of known fixed subpaths
-        for drive_letter in "DEFGHIJKLMNOPQRSTUVWXYZ":
-            for sub in [r"\ffmpeg\bin", r"\program_files\ffmpeg\bin"]:
-                result = _check(f"{drive_letter}:{sub}")
-                if result:
-                    AudioDownloadEngine._FFMPEG_CACHE = result
-                    return result
-
-        applog.warn("FFmpeg not found — audio extraction and video merging will fail")
+        # No drive-letter or hard-coded path scans: an ffmpeg found on some
+        # unrelated disk (C:\ffmpeg, D:\..., ~\ffmpeg) is unvetted and can be
+        # swapped by anyone with write access to those paths. Point the user at
+        # the supported configuration instead of silently trusting a binary.
+        applog.warn(
+            "FFmpeg not found on PATH — set FFMPEG_PATH (or FFMPEG_HOME) to the "
+            "directory containing ffmpeg/ffprobe. Audio extraction and video "
+            "merging will fail until then."
+        )
         AudioDownloadEngine._FFMPEG_CACHE = ("", "", "")
         return None
 
