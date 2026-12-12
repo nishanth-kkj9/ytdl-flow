@@ -142,6 +142,8 @@ def _emit_ready() -> None:
 
 _DOWNLOAD_JOBS: dict[str, dict[str, Any]] = {}
 _LOCK = threading.Lock()
+# Serializes NDJSON writes: one message per line, never interleaved.
+_WRITE_LOCK = threading.Lock()
 # Bound concurrent downloads — yt-dlp + ffmpeg are CPU/I/O heavy, and more
 # than a handful at once degrades the whole system.
 _EXECUTOR = ThreadPoolExecutor(max_workers=5)
@@ -151,12 +153,16 @@ _PROBE_EXECUTOR = ThreadPoolExecutor(max_workers=2)
 
 
 def _write_message(message: dict[str, Any]) -> None:
-    try:
-        _ORIGINAL_STDOUT.write(json.dumps(message, default=str) + "\n")
-        _ORIGINAL_STDOUT.flush()
-    except Exception:
-        # If stdout is broken, abort.
-        raise
+    # 2 probe + 5 download threads write to the same pipe. A bare write+flush
+    # pair can interleave two JSON objects on the wire under thread switching,
+    # producing an unparseable line and a dropped event. Serialize the pair.
+    with _WRITE_LOCK:
+        try:
+            _ORIGINAL_STDOUT.write(json.dumps(message, default=str) + "\n")
+            _ORIGINAL_STDOUT.flush()
+        except Exception:
+            # If stdout is broken, abort.
+            raise
 
 
 def _write_error(id_: str | None, error_type: str, error: str) -> None:
