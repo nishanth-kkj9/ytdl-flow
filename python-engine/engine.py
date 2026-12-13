@@ -1709,6 +1709,7 @@ class AudioDownloadEngine:
           2. FFMPEG_HOME  env var
           3. shutil.which("ffmpeg")  (PATH)
           4. Beside frozen executable (PyInstaller bundled binary)
+          5. Admin/root-owned system dirs (Program Files\\ffmpeg\\bin, /usr/bin, ...)
         """
         cache = AudioDownloadEngine._FFMPEG_CACHE
         if cache is not None:
@@ -1756,7 +1757,24 @@ class AudioDownloadEngine:
                 AudioDownloadEngine._FFMPEG_CACHE = result
                 return result
 
-        # No drive-letter or hard-coded path scans: an ffmpeg found on some
+        # 5. Admin/root-owned system install dirs only. These cannot be written
+        #    by an ordinary user or a removable drive, unlike C:\ffmpeg, ~\ffmpeg
+        #    or D:-Z:\ffmpeg (which stay excluded on purpose).
+        system_dirs = (
+            [
+                os.path.join(os.environ.get("ProgramFiles", r"C:\Program Files"), "ffmpeg", "bin"),
+                os.path.join(os.environ.get("ProgramFiles", r"C:\Program Files"), "FFmpeg", "bin"),
+            ]
+            if is_win
+            else ["/usr/bin", "/usr/local/bin", "/opt/homebrew/bin"]
+        )
+        for path in system_dirs:
+            result = _check(path)
+            if result:
+                AudioDownloadEngine._FFMPEG_CACHE = result
+                return result
+
+        # No drive-letter or user-writable path scans: an ffmpeg found on some
         # unrelated disk (C:\ffmpeg, D:\..., ~\ffmpeg) is unvetted and can be
         # swapped by anyone with write access to those paths. Point the user at
         # the supported configuration instead of silently trusting a binary.

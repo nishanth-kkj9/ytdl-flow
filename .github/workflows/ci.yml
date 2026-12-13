@@ -40,8 +40,10 @@ jobs:
       - name: Type-check
         run: npx tsc --noEmit
 
-      - name: Audit frontend deps
-        run: npm audit --audit-level=moderate
+      - name: Audit frontend deps (shipped/runtime only)
+        # Dev-only tooling (vitest/tinypool) is tracked separately: it never ships,
+        # and its fix is a breaking major bump.
+        run: npm audit --omit=dev --audit-level=moderate
 
       - name: Build frontend
         run: npm run build

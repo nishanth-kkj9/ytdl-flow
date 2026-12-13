@@ -72,7 +72,7 @@ file reviewed and accepted with rationale below.
 
 | File | Verdict | Notes |
 |---|---|---|
-| `engine.py` (2,399 lines) | ✅ | Monolith documented-accepted; retry/backoff, format verify, metadata embed, thumbnail SSRF guard, staging + no-clobber move, cancellable ffmpeg. |
+| `engine.py` (~2,700 lines) | ✅ | Monolith documented-accepted; retry/backoff, format verify, metadata embed, thumbnail SSRF guard, staging + no-clobber move, cancellable ffmpeg. |
 | `ipc_main.py` | ✅ | NDJSON handshake + protocol version, lock-protected job registry, `_resolve_output_dir` containment, bounded executors. |
 | `helpers.py` | **REV-03** | Removed unused `import os`. |
 | `logger.py` | ✅ | Thread-safe rotating logger; `log_app_start` already removed (QUAL-01). |
