@@ -311,7 +311,8 @@ def test_duplicate_title_collision_retries_with_id_suffixed_template(monkeypatch
     assert result.success is True
     assert calls["resolve"] == 2, "exactly one collision retry expected"
     assert len(opts_seen) == 2
-    assert opts_seen[0]["outtmpl"].endswith("%(title)s.%(ext)s")
+    # Title is byte-truncated (%(title).150B) so non-ASCII titles fit the 255-byte limit.
+    assert opts_seen[0]["outtmpl"].endswith("%(title).150B.%(ext)s")
     assert "[%(id)s]" in opts_seen[1]["outtmpl"]
     assert result.filepath == str(tmp_path / "Same Title [abc].mp3")
 

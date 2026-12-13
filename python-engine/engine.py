@@ -29,6 +29,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import threading
 import urllib.request
@@ -310,7 +311,16 @@ class RetryStrategy:
         # attempt, so retrying just wastes 2/4/8s and 4 identical failures.
         if any(
             x in msg
-            for x in ("unsupported", "output file not found", "invalid timestamp")
+            for x in (
+                "unsupported",
+                "output file not found",
+                "invalid timestamp",
+                "video unavailable",
+                "private video",
+                "members-only",
+                "age-restricted",
+                "confirm your age",
+            )
         ):
             return False
         return True
@@ -386,10 +396,6 @@ def is_bot_detection_error(msg: str) -> bool:
         "captcha",
         "too many requests",
         "http error 429",
-        "video unavailable",
-        "age-restricted",
-        "members-only",
-        "private video",
     )
     return any(ind in m for ind in indicators)
 
@@ -1601,6 +1607,26 @@ class _YdlLogCollector:
 ProgressCB = Callable[[str, int, int, float, str], None]
 
 
+# Byte-truncated title: Linux/macOS limit a filename to 255 BYTES, and one Hindi/
+# Japanese/Chinese character is 3 bytes, so a long non-ASCII title made yt-dlp
+# fail with "File name too long". 150 bytes leaves room for " [id]", the
+# extension and yt-dlp's ".fNNN.webm"/".temp" suffixes (and Windows MAX_PATH).
+_TITLE_TEMPLATE = "%(title).150B"
+
+_MOVE_LOCK = threading.Lock()
+
+
+def _move_no_clobber(src: str, dest_dir: str) -> str:
+    """Move src into dest_dir, adding " (2)", " (3)"... instead of overwriting."""
+    stem, ext = os.path.splitext(os.path.basename(src))
+    with _MOVE_LOCK:
+        dest, n = os.path.join(dest_dir, stem + ext), 2
+        while os.path.exists(dest):
+            dest, n = os.path.join(dest_dir, f"{stem} ({n}){ext}"), n + 1
+        os.replace(src, dest)
+    return dest
+
+
 class AudioDownloadEngine:
     """
     Standalone yt-dlp wrapper.
@@ -1681,13 +1707,15 @@ class AudioDownloadEngine:
     def _find_ffmpeg() -> tuple[str, str, str] | None:
         """Locate ffmpeg + ffprobe.  Returns (directory, ffmpeg_exe, ffprobe_exe).
 
-        Results are cached after the first call.  Search order:
+        Results are cached after the first call.  Search order (intentionally
+        NO drive-letter or hard-coded-path scans — an unknown ffmpeg binary on
+        some random disk is an attack surface, not a convenience; users with a
+        non-PATH install must set FFMPEG_PATH/FFMPEG_HOME):
           1. FFMPEG_PATH  env var
           2. FFMPEG_HOME  env var
-          3. shutil.which("ffmpeg")
-          4. Beside frozen executable (PyInstaller)
-          5. Known hard-coded paths
-          6. Drive-letter scan
+          3. shutil.which("ffmpeg")  (PATH)
+          4. Beside frozen executable (PyInstaller bundled binary)
+          5. Admin/root-owned system dirs (Program Files\\ffmpeg\\bin, /usr/bin, ...)
         """
         cache = AudioDownloadEngine._FFMPEG_CACHE
         if cache is not None:
@@ -1728,37 +1756,39 @@ class AudioDownloadEngine:
                 AudioDownloadEngine._FFMPEG_CACHE = result
                 return result
 
-        # 4. Beside frozen executable
+        # 4. Beside frozen executable (the bundled binary shipped with the app)
         if getattr(sys, "frozen", False):
             result = _check(os.path.dirname(sys.executable))
             if result:
                 AudioDownloadEngine._FFMPEG_CACHE = result
                 return result
 
-        # 5. Known installation paths
-        for path in [
-            r"E:\program_files\ffmpeg\bin",
-            r"C:\ffmpeg\bin",
-            r"C:\Program Files\ffmpeg\bin",
-            r"E:\ffmpeg\bin",
-            os.path.expanduser(r"~\ffmpeg\bin"),
-            "/usr/bin",
-            "/usr/local/bin",
-        ]:
+        # 5. Admin/root-owned system install dirs only. These cannot be written
+        #    by an ordinary user or a removable drive, unlike C:\ffmpeg, ~\ffmpeg
+        #    or D:-Z:\ffmpeg (which stay excluded on purpose).
+        system_dirs = (
+            [
+                os.path.join(os.environ.get("ProgramFiles", r"C:\Program Files"), "ffmpeg", "bin"),
+                os.path.join(os.environ.get("ProgramFiles", r"C:\Program Files"), "FFmpeg", "bin"),
+            ]
+            if is_win
+            else ["/usr/bin", "/usr/local/bin", "/opt/homebrew/bin"]
+        )
+        for path in system_dirs:
             result = _check(path)
             if result:
                 AudioDownloadEngine._FFMPEG_CACHE = result
                 return result
 
-        # 6. Drive-letter scan of known fixed subpaths
-        for drive_letter in "DEFGHIJKLMNOPQRSTUVWXYZ":
-            for sub in [r"\ffmpeg\bin", r"\program_files\ffmpeg\bin"]:
-                result = _check(f"{drive_letter}:{sub}")
-                if result:
-                    AudioDownloadEngine._FFMPEG_CACHE = result
-                    return result
-
-        applog.warn("FFmpeg not found — audio extraction and video merging will fail")
+        # No drive-letter or user-writable path scans: an ffmpeg found on some
+        # unrelated disk (C:\ffmpeg, D:\..., ~\ffmpeg) is unvetted and can be
+        # swapped by anyone with write access to those paths. Point the user at
+        # the supported configuration instead of silently trusting a binary.
+        applog.warn(
+            "FFmpeg not found on PATH — set FFMPEG_PATH (or FFMPEG_HOME) to the "
+            "directory containing ffmpeg/ffprobe. Audio extraction and video "
+            "merging will fail until then."
+        )
         AudioDownloadEngine._FFMPEG_CACHE = ("", "", "")
         return None
 
@@ -2083,8 +2113,22 @@ class AudioDownloadEngine:
         self, url: str, info: dict | None = None, retry_cb=None
     ) -> DownloadResult:
         """Download and apply the same cancellation signal to FFmpeg children."""
-        with _ffmpeg_cancellation_scope(self._cancel_event):
-            return self._download_with_retry(url, info, retry_cb)
+        final_dir = self.output_dir
+        os.makedirs(final_dir, exist_ok=True)
+        # Work in a private folder so yt-dlp/FFmpeg can never reuse, overwrite
+        # or delete a file the user already has.
+        staging = tempfile.mkdtemp(prefix=".job-", dir=final_dir)
+        self.output_dir = staging
+        try:
+            with _ffmpeg_cancellation_scope(self._cancel_event):
+                result = self._download_with_retry(url, info, retry_cb)
+            if result.success and os.path.dirname(result.filepath) == staging:
+                result.filepath = _move_no_clobber(result.filepath, final_dir)
+                result.filename = os.path.basename(result.filepath)
+            return result
+        finally:
+            self.output_dir = final_dir
+            shutil.rmtree(staging, ignore_errors=True)
 
     def _download_with_retry(
         self, url: str, info: dict | None = None, retry_cb=None
@@ -2184,7 +2228,7 @@ class AudioDownloadEngine:
 
     def _build_opts(self) -> dict:
         opts: dict = {
-            "outtmpl": os.path.join(self.output_dir, "%(title)s.%(ext)s"),
+            "outtmpl": os.path.join(self.output_dir, _TITLE_TEMPLATE + ".%(ext)s"),
             # ── Stability ──────────────────────────────────────────────────────
             # F-07: an explicit overwrite policy beats yt-dlp's implicit default.
             # Skipping keeps the first file untouched (no partial overwrite), and
@@ -2451,7 +2495,7 @@ class AudioDownloadEngine:
                 )
                 collision_retried = True
                 opts["outtmpl"] = os.path.join(
-                    self.output_dir, "%(title)s [%(id)s].%(ext)s"
+                    self.output_dir, _TITLE_TEMPLATE + " [%(id)s].%(ext)s"
                 )
                 info = None
                 continue
@@ -2466,8 +2510,9 @@ class AudioDownloadEngine:
         file_size = os.path.getsize(filepath)
 
         # Trim if requested
+        trim_failed = False
         if self.trim_start is not None and self.trim_end is not None:
-            self._trim(filepath)
+            trim_failed = not self._trim(filepath)
             file_size = os.path.getsize(filepath)
 
         # Embed metadata + cover art
@@ -2525,8 +2570,10 @@ class AudioDownloadEngine:
         # ("has already been downloaded"); report that instead of implying a
         # fresh fetch. F-13: no-FFmpeg video downloads ride a warning too.
         warnings: list[str] = []
-        if "has already been downloaded" in (self._last_stderr or ""):
+        if reused_preexisting and "has already been downloaded" in (self._last_stderr or ""):
             warnings.append("file already existed — not re-downloaded")
+        if trim_failed:
+            warnings.append("trim failed — the full-length file was kept")
         if getattr(self, "_no_ffmpeg_video", False):
             warnings.append(
                 "downloaded without FFmpeg — progressive stream "
@@ -2641,7 +2688,9 @@ class AudioDownloadEngine:
 
         return ""
 
-    def _trim(self, filepath: str) -> None:
+    def _trim(self, filepath: str) -> bool:
+        """Trim in place. Returns True only when the trim was applied."""
+        applied = False
         ffmpeg = self._ffmpeg_bin or "ffmpeg"
         # Keep the original extension on the temp file: ffmpeg infers the
         # output muxer from the extension, and ".tmp" is unknown → it failed
@@ -2668,6 +2717,7 @@ class AudioDownloadEngine:
             )
             if r.returncode == 0 and os.path.exists(tmp):
                 os.replace(tmp, filepath)
+                applied = True
                 applog.info(f"Trim applied: {self.trim_start}s – {self.trim_end}s")
             else:
                 applog.warn(
@@ -2682,6 +2732,7 @@ class AudioDownloadEngine:
                     os.remove(tmp)
                 except OSError:
                     pass
+        return applied
 
 
 def parse_timestamp(text: str) -> float:

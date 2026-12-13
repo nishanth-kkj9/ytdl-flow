@@ -40,8 +40,10 @@ jobs:
       - name: Type-check
         run: npx tsc --noEmit
 
-      - name: Audit frontend deps
-        run: npm audit --audit-level=moderate || true
+      - name: Audit frontend deps (shipped/runtime only)
+        # Dev-only tooling (vitest/tinypool) is tracked separately: it never ships,
+        # and its fix is a breaking major bump.
+        run: npm audit --omit=dev --audit-level=moderate
 
       - name: Build frontend
         run: npm run build
@@ -77,13 +79,13 @@ jobs:
         run: node --check web/routes/probe.mjs && node --check web/routes/download.mjs && node --check web/routes/history.mjs && node --check web/routes/status.mjs && node --check web/routes/restart.mjs
 
       - name: Syntax check services
-        run: node --check web/services/engineManager.mjs && node --check web/services/historyService.mjs
+        run: node --check web/services/engineManager.mjs && node --check web/services/historyService.mjs && node --check web/services/historyPersistence.mjs
 
       - name: Syntax check middleware
-        run: node --check web/middleware/static.mjs && node --check web/middleware/security.mjs && node --check web/middleware/requestLog.mjs
+        run: node --check web/middleware/static.mjs && node --check web/middleware/security.mjs && node --check web/middleware/requestLog.mjs && node --check web/middleware/ownerGate.mjs
 
       - name: Audit backend deps
-        run: npm audit --audit-level=moderate || true
+        run: npm audit --audit-level=moderate
         working-directory: web
 
       - name: Run backend unit tests
@@ -113,7 +115,7 @@ jobs:
           pip install -r python-engine/requirements-dev.txt pip-audit
 
       - name: Audit Python deps
-        run: pip-audit -r python-engine/requirements.lock || true
+        run: pip-audit -r python-engine/requirements.lock
 
       - name: Syntax check Python files
         run: |

@@ -72,7 +72,7 @@ file reviewed and accepted with rationale below.
 
 | File | Verdict | Notes |
 |---|---|---|
-| `engine.py` (1,526 lines) | ✅ | Monolith documented-accepted; retry/backoff, format verify, metadata embed, thumbnail SSRF guard, `js_runtimes` verified correct against pinned yt-dlp. |
+| `engine.py` (~2,700 lines) | ✅ | Monolith documented-accepted; retry/backoff, format verify, metadata embed, thumbnail SSRF guard, staging + no-clobber move, cancellable ffmpeg. |
 | `ipc_main.py` | ✅ | NDJSON handshake + protocol version, lock-protected job registry, `_resolve_output_dir` containment, bounded executors. |
 | `helpers.py` | **REV-03** | Removed unused `import os`. |
 | `logger.py` | ✅ | Thread-safe rotating logger; `log_app_start` already removed (QUAL-01). |
@@ -106,5 +106,6 @@ file reviewed and accepted with rationale below.
 
 - `engine.py` monolith (documented deferral); `has_retried` android_vr retry is live.
 - No structured JSON logging / telemetry / Docker / API versioning (localhost deployment model, see CONCERNS.md).
-- `npm audit` / `pip-audit` with `|| true` (moderate findings never hard-fail — deliberate).
-- Windows drive-letter FFmpeg scan (slow but process-cached, `_find_ffmpeg`).
+- `npm audit` / `pip-audit` fail on moderate+ findings (the old `|| true` was removed so audits hard-fail).
+- Owner-only web mode: `WEB_OWNER_TOKEN` gates HTTP + `/ws` (`web/middleware/ownerGate.mjs`); desktop embed stays open on loopback.
+- FFmpeg discovery is restricted to `FFMPEG_PATH`/`FFMPEG_HOME`, `PATH`, and the bundled frozen binary — the drive-letter/hard-coded-path scans were removed (unvetted-binary risk).

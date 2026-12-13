@@ -17,7 +17,11 @@ export function staticMiddleware(config) {
   // always serves the bytes that are actually on disk.
   router.use(
     "/downloads",
-    express.static(config.downloadsDir, { fallthrough: false, dotfiles: "deny", index: false, maxAge: 0, etag: true, lastModified: true })
+    express.static(config.downloadsDir, { fallthrough: false, dotfiles: "deny", index: false, maxAge: 0, etag: true, lastModified: true,
+      // Other websites open in the browser must not be able to embed/probe local
+      // media files (<audio>/<img> to 127.0.0.1) — the app itself is same-origin.
+      setHeaders: (res) => res.setHeader("Cross-Origin-Resource-Policy", "same-origin"),
+    })
   );
 
   // Serve the built React frontend if present.

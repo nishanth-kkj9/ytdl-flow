@@ -16,6 +16,7 @@ import { restartRouter } from "./routes/restart.mjs";
 import { staticMiddleware } from "./middleware/static.mjs";
 import { rateLimit, originCheck, wsVerifyClient } from "./middleware/security.mjs";
 import { requestLogger } from "./middleware/requestLog.mjs";
+import { ownerGate, isOwner } from "./middleware/ownerGate.mjs";
 
 export async function startServer({
   port = config.port,
@@ -24,7 +25,14 @@ export async function startServer({
   createRateLimiter = rateLimit,
   history = historyService,
   logStartup = true,
+  ownerToken = process.env.WEB_OWNER_TOKEN || "",
 } = {}) {
+  // The API has no authentication and a Host header is trivial to forge, so
+  // binding to anything but loopback would expose it to the whole network.
+  if (!["127.0.0.1", "localhost", "::1"].includes(host)) {
+    throw new Error(`Refusing to listen on non-loopback HOST "${host}"`);
+  }
+
   // ── Core services ───────────────────────────────────────────────────────
   await history.init();
   const bus = new EventBus();
@@ -101,6 +109,9 @@ export async function startServer({
     next();
   });
 
+  // Owner-only web mode: no token configured = open (desktop embed, dev).
+  app.use(ownerGate(ownerToken));
+
   // API routes (modular — add feature routes here).
   // Mutating endpoints are rate-limited and origin-checked to prevent a local
   // process or compromised browser tab from flooding the engine, and to block
@@ -146,7 +157,17 @@ export async function startServer({
   // Origin clients and loopback origins connect; foreign origins are
   // rejected at upgrade time (403) so other pages open in the browser
   // cannot eavesdrop on server broadcasts (paths, titles, engine logs).
-  const wss = new WebSocketServer({ server, path: "/ws", maxPayload: 1024 * 1024, verifyClient: wsVerifyClient });
+  const wss = new WebSocketServer({ server, path: "/ws", maxPayload: 1024 * 1024, verifyClient: (info, done) =>
+      wsVerifyClient(info, (ok, code, message) => {
+        if (!ok) return done(ok, code, message);
+        // The owner gate covers HTTP only, so the upgrade is checked here too.
+        if (!isOwner(info.req, ownerToken)) return done(false, 401, "Unauthorized");
+        done(true);
+      }),
+  });
+
+  // Events a client must never miss: losing one leaves a row "downloading" forever.
+  const TERMINAL_EVENTS = new Set(["result", "error", "cancelled", "engine_crashed", "fatal_error"]);
 
   function broadcast(message) {
     const data = JSON.stringify(message);
@@ -157,6 +178,10 @@ export async function startServer({
       // when the client's send buffer exceeds 1 MB — the client catches up via
       // the reconnect reconciliation instead of the server buffering forever.
       if (client.bufferedAmount > 1_000_000) {
+        // A skipped progress tick is harmless, but a skipped TERMINAL event is
+        // not — and a still-connected client never reconciles. Drop the slow
+        // socket instead; the UI reconnects and reconciles from /api/status.
+        if (TERMINAL_EVENTS.has(message.type)) client.terminate();
         continue;
       }
       client.send(data);
@@ -335,6 +360,11 @@ export async function startServer({
 }
 
 async function main() {
+  // The standalone web app is private to its owner: in production it must be
+  // protected by a token. (The desktop app embeds the server and never runs main().)
+  if (process.env.NODE_ENV === "production" && !process.env.WEB_OWNER_TOKEN) {
+    throw new Error("WEB_OWNER_TOKEN is required when running the web app in production (owner-only).");
+  }
   const application = await startServer();
   let shuttingDown = false;
   const shutdown = async (exitCode = 0) => {

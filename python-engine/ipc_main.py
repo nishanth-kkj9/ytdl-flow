@@ -142,6 +142,8 @@ def _emit_ready() -> None:
 
 _DOWNLOAD_JOBS: dict[str, dict[str, Any]] = {}
 _LOCK = threading.Lock()
+# Serializes NDJSON writes: one message per line, never interleaved.
+_WRITE_LOCK = threading.Lock()
 # Bound concurrent downloads — yt-dlp + ffmpeg are CPU/I/O heavy, and more
 # than a handful at once degrades the whole system.
 _EXECUTOR = ThreadPoolExecutor(max_workers=5)
@@ -151,12 +153,16 @@ _PROBE_EXECUTOR = ThreadPoolExecutor(max_workers=2)
 
 
 def _write_message(message: dict[str, Any]) -> None:
-    try:
-        _ORIGINAL_STDOUT.write(json.dumps(message, default=str) + "\n")
-        _ORIGINAL_STDOUT.flush()
-    except Exception:
-        # If stdout is broken, abort.
-        raise
+    # 2 probe + 5 download threads write to the same pipe. A bare write+flush
+    # pair can interleave two JSON objects on the wire under thread switching,
+    # producing an unparseable line and a dropped event. Serialize the pair.
+    with _WRITE_LOCK:
+        try:
+            _ORIGINAL_STDOUT.write(json.dumps(message, default=str) + "\n")
+            _ORIGINAL_STDOUT.flush()
+        except Exception:
+            # If stdout is broken, abort.
+            raise
 
 
 def _write_error(id_: str | None, error_type: str, error: str) -> None:
@@ -219,6 +225,24 @@ _PROBE_BUDGET_S = 60.0
 _PROBE_TIMEOUT_MESSAGE = "Probe timed out after 60s."
 
 
+_INFO_KEYS = ("title", "uploader", "duration", "thumbnail", "webpage_url", "description")
+_FORMAT_KEYS = ("format_id", "ext", "resolution", "filesize", "fps", "vcodec", "acodec", "abr", "vbr", "tbr")
+
+
+def _public_info(info: dict[str, Any]) -> dict[str, Any]:
+    out = {k: info.get(k) for k in _INFO_KEYS}
+    out["description"] = (out["description"] or "")[:5000]
+    out["formats"] = [
+        {
+            **{k: f.get(k) for k in _FORMAT_KEYS},
+            "channels": f.get("audio_channels"),
+            "audio_sample_rate": f.get("asr"),
+        }
+        for f in info.get("formats") or []
+    ]
+    return out
+
+
 def _probe(url: str, id_: str, deadline: float | None = None) -> None:
     # N-09: the 60 s budget starts when the command is ACCEPTED, not when a
     # worker picks it up. A probe that waited in the 2-worker queue past the
@@ -247,7 +271,7 @@ def _probe(url: str, id_: str, deadline: float | None = None) -> None:
                 "type": "probe_result",
                 "id": id_,
                 "success": True,
-                "info": info,
+                "info": _public_info(info),
             })
         else:
             if not _YDL_OK:
@@ -283,6 +307,14 @@ def _run_download(id_: str, url: str, audio_format: str, quality: str, output_di
         if job is not None:
             job["status"] = "running"
 
+    # A job cancelled while still queued must not start work: _cancel() already
+    # sent the terminal "cancelled" event, and running the extraction anyway
+    # costs a YouTube request per cancelled job (and feeds bot detection).
+    if cancel_event.is_set():
+        with _LOCK:
+            _DOWNLOAD_JOBS.pop(id_, None)
+        return
+
     def progress_cb(status: str, downloaded: int, total: int, speed: float, filename: str) -> None:
         _write_progress(id_, status, downloaded, total, speed, filename)
 
@@ -315,6 +347,10 @@ def _run_download(id_: str, url: str, audio_format: str, quality: str, output_di
         if result.success:
             _bot_breaker_success()
             _write_result(id_, result)
+        elif cancel_event.is_set():
+            # _cancel() already sent the terminal "cancelled" event; an extra
+            # "error" would flip the UI row to "failed".
+            pass
         else:
             if (result.error_type or "") == BOT_DETECTION_ERROR:
                 _bot_breaker_failure(result.error or "")
@@ -324,6 +360,35 @@ def _run_download(id_: str, url: str, audio_format: str, quality: str, output_di
     finally:
         with _LOCK:
             _DOWNLOAD_JOBS.pop(id_, None)
+
+
+_STALE_STAGING_AGE_S = 24 * 3600
+
+
+def _sweep_stale_staging(downloads_root: str, now: float | None = None) -> int:
+    """Remove leftover `.job-*` staging dirs from a killed engine (older than 24 h).
+
+    Only direct children of the downloads root named `.job-*` are touched, and
+    symlinks are never followed. Returns the number removed.
+    """
+    removed = 0
+    now = time.time() if now is None else now
+    try:
+        entries = list(os.scandir(downloads_root))
+    except OSError:
+        return 0
+    for entry in entries:
+        try:
+            if (
+                entry.name.startswith(".job-")
+                and entry.is_dir(follow_symlinks=False)
+                and now - entry.stat(follow_symlinks=False).st_mtime > _STALE_STAGING_AGE_S
+            ):
+                shutil.rmtree(entry.path, ignore_errors=True)
+                removed += 1
+        except OSError:
+            continue
+    return removed
 
 
 def _resolve_output_dir(output_dir: str) -> str | None:
@@ -530,6 +595,7 @@ def _dispatch_safely(command: dict[str, Any]) -> None:
 
 
 def main() -> None:
+    _sweep_stale_staging(_resolve_output_dir("") or "")
     _emit_ready()
     while True:
         # Read raw bytes and decode leniently: one corrupted byte in the

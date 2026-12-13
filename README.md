@@ -216,6 +216,27 @@ On Windows PowerShell, use `Copy-Item .env.example .env`. See
 
 ---
 
+## Editions: desktop (public) vs web (owner only)
+
+| | Desktop app | Web app |
+|---|---|---|
+| Audience | Everyone — installed from the release `.exe` | Project owner only; **not distributed** |
+| Server | Embedded, 127.0.0.1, no token | Standalone `npm run server` |
+| Access control | Local single user | `WEB_OWNER_TOKEN` required in production |
+
+Owner setup (production):
+
+```bash
+export NODE_ENV=production WEB_OWNER_TOKEN="$(openssl rand -hex 24)"
+npm run build && npm run server
+# first visit once: http://127.0.0.1:3000/?key=$WEB_OWNER_TOKEN
+```
+
+See [`PROJECT_STRUCTURE.md`](PROJECT_STRUCTURE.md) for the folder map and
+`scripts/setup.ps1` / `scripts/setup.sh` for one-command setup.
+
+---
+
 ## Getting Started
 
 ### Production Mode
