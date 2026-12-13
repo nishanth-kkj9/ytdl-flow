@@ -307,6 +307,14 @@ def _run_download(id_: str, url: str, audio_format: str, quality: str, output_di
         if job is not None:
             job["status"] = "running"
 
+    # A job cancelled while still queued must not start work: _cancel() already
+    # sent the terminal "cancelled" event, and running the extraction anyway
+    # costs a YouTube request per cancelled job (and feeds bot detection).
+    if cancel_event.is_set():
+        with _LOCK:
+            _DOWNLOAD_JOBS.pop(id_, None)
+        return
+
     def progress_cb(status: str, downloaded: int, total: int, speed: float, filename: str) -> None:
         _write_progress(id_, status, downloaded, total, speed, filename)
 
@@ -352,6 +360,35 @@ def _run_download(id_: str, url: str, audio_format: str, quality: str, output_di
     finally:
         with _LOCK:
             _DOWNLOAD_JOBS.pop(id_, None)
+
+
+_STALE_STAGING_AGE_S = 24 * 3600
+
+
+def _sweep_stale_staging(downloads_root: str, now: float | None = None) -> int:
+    """Remove leftover `.job-*` staging dirs from a killed engine (older than 24 h).
+
+    Only direct children of the downloads root named `.job-*` are touched, and
+    symlinks are never followed. Returns the number removed.
+    """
+    removed = 0
+    now = time.time() if now is None else now
+    try:
+        entries = list(os.scandir(downloads_root))
+    except OSError:
+        return 0
+    for entry in entries:
+        try:
+            if (
+                entry.name.startswith(".job-")
+                and entry.is_dir(follow_symlinks=False)
+                and now - entry.stat(follow_symlinks=False).st_mtime > _STALE_STAGING_AGE_S
+            ):
+                shutil.rmtree(entry.path, ignore_errors=True)
+                removed += 1
+        except OSError:
+            continue
+    return removed
 
 
 def _resolve_output_dir(output_dir: str) -> str | None:
@@ -558,6 +595,7 @@ def _dispatch_safely(command: dict[str, Any]) -> None:
 
 
 def main() -> None:
+    _sweep_stale_staging(_resolve_output_dir("") or "")
     _emit_ready()
     while True:
         # Read raw bytes and decode leniently: one corrupted byte in the

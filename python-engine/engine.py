@@ -1607,6 +1607,12 @@ class _YdlLogCollector:
 ProgressCB = Callable[[str, int, int, float, str], None]
 
 
+# Byte-truncated title: Linux/macOS limit a filename to 255 BYTES, and one Hindi/
+# Japanese/Chinese character is 3 bytes, so a long non-ASCII title made yt-dlp
+# fail with "File name too long". 150 bytes leaves room for " [id]", the
+# extension and yt-dlp's ".fNNN.webm"/".temp" suffixes (and Windows MAX_PATH).
+_TITLE_TEMPLATE = "%(title).150B"
+
 _MOVE_LOCK = threading.Lock()
 
 
@@ -2222,7 +2228,7 @@ class AudioDownloadEngine:
 
     def _build_opts(self) -> dict:
         opts: dict = {
-            "outtmpl": os.path.join(self.output_dir, "%(title)s.%(ext)s"),
+            "outtmpl": os.path.join(self.output_dir, _TITLE_TEMPLATE + ".%(ext)s"),
             # ── Stability ──────────────────────────────────────────────────────
             # F-07: an explicit overwrite policy beats yt-dlp's implicit default.
             # Skipping keeps the first file untouched (no partial overwrite), and
@@ -2489,7 +2495,7 @@ class AudioDownloadEngine:
                 )
                 collision_retried = True
                 opts["outtmpl"] = os.path.join(
-                    self.output_dir, "%(title)s [%(id)s].%(ext)s"
+                    self.output_dir, _TITLE_TEMPLATE + " [%(id)s].%(ext)s"
                 )
                 info = None
                 continue
@@ -2504,8 +2510,9 @@ class AudioDownloadEngine:
         file_size = os.path.getsize(filepath)
 
         # Trim if requested
+        trim_failed = False
         if self.trim_start is not None and self.trim_end is not None:
-            self._trim(filepath)
+            trim_failed = not self._trim(filepath)
             file_size = os.path.getsize(filepath)
 
         # Embed metadata + cover art
@@ -2565,6 +2572,8 @@ class AudioDownloadEngine:
         warnings: list[str] = []
         if reused_preexisting and "has already been downloaded" in (self._last_stderr or ""):
             warnings.append("file already existed — not re-downloaded")
+        if trim_failed:
+            warnings.append("trim failed — the full-length file was kept")
         if getattr(self, "_no_ffmpeg_video", False):
             warnings.append(
                 "downloaded without FFmpeg — progressive stream "
@@ -2679,7 +2688,9 @@ class AudioDownloadEngine:
 
         return ""
 
-    def _trim(self, filepath: str) -> None:
+    def _trim(self, filepath: str) -> bool:
+        """Trim in place. Returns True only when the trim was applied."""
+        applied = False
         ffmpeg = self._ffmpeg_bin or "ffmpeg"
         # Keep the original extension on the temp file: ffmpeg infers the
         # output muxer from the extension, and ".tmp" is unknown → it failed
@@ -2706,6 +2717,7 @@ class AudioDownloadEngine:
             )
             if r.returncode == 0 and os.path.exists(tmp):
                 os.replace(tmp, filepath)
+                applied = True
                 applog.info(f"Trim applied: {self.trim_start}s – {self.trim_end}s")
             else:
                 applog.warn(
@@ -2720,6 +2732,7 @@ class AudioDownloadEngine:
                     os.remove(tmp)
                 except OSError:
                     pass
+        return applied
 
 
 def parse_timestamp(text: str) -> float:

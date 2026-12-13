@@ -9,6 +9,7 @@ import crypto from "node:crypto";
 // Scripts may send `Authorization: Bearer <token>` instead.
 
 export const OWNER_COOKIE = "ytdl_owner";
+export const MIN_TOKEN_LENGTH = 16;
 const MAX_AGE_S = 60 * 60 * 24 * 30;
 
 function digest(value) {
@@ -38,6 +39,9 @@ export function isOwner(req, token) {
 
 /** @returns {import("express").RequestHandler} */
 export function ownerGate(token) {
+  if (token && String(token).length < MIN_TOKEN_LENGTH) {
+    throw new Error(`WEB_OWNER_TOKEN must be at least ${MIN_TOKEN_LENGTH} characters (try: openssl rand -hex 24).`);
+  }
   return (req, res, next) => {
     if (!token) return next();
     const url = new URL(req.originalUrl, "http://localhost");

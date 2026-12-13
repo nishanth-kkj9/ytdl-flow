@@ -128,6 +128,9 @@ export function cancelRouter(engineManager) {
     if (!id) {
       return res.status(400).json({ error: "id is required" });
     }
+    if (id.length > 128) {
+      return res.status(400).json({ error: "id is too long" });
+    }
     try {
       engineManager.sendCommand({ cmd: "cancel", id });
       return res.json({ ok: true });

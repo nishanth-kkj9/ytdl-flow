@@ -166,6 +166,9 @@ export async function startServer({
       }),
   });
 
+  // Events a client must never miss: losing one leaves a row "downloading" forever.
+  const TERMINAL_EVENTS = new Set(["result", "error", "cancelled", "engine_crashed", "fatal_error"]);
+
   function broadcast(message) {
     const data = JSON.stringify(message);
     for (const client of wss.clients) {
@@ -175,6 +178,10 @@ export async function startServer({
       // when the client's send buffer exceeds 1 MB — the client catches up via
       // the reconnect reconciliation instead of the server buffering forever.
       if (client.bufferedAmount > 1_000_000) {
+        // A skipped progress tick is harmless, but a skipped TERMINAL event is
+        // not — and a still-connected client never reconciles. Drop the slow
+        // socket instead; the UI reconnects and reconciles from /api/status.
+        if (TERMINAL_EVENTS.has(message.type)) client.terminate();
         continue;
       }
       client.send(data);
