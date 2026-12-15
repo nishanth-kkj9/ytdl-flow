@@ -83,3 +83,6 @@ performance/
 repomix-output.xml
 .review/
 analysis/
+
+# AI tooling caches
+.serena/
