@@ -38,6 +38,7 @@ from engine import (  # noqa: E402
     classify_error_type,
     _MUTAGEN_OK,
     _YDL_OK,
+    _which,
 )
 
 
@@ -116,9 +117,9 @@ def _bot_breaker_status() -> dict[str, Any]:
 
 
 def _emit_ready() -> None:
-    ffmpeg = shutil.which("ffmpeg")
-    ffprobe = shutil.which("ffprobe")
-    deno = shutil.which("deno")
+    ffmpeg = _which("ffmpeg")
+    ffprobe = _which("ffprobe")
+    deno = _which("deno")
     try:
         from engine import AudioDownloadEngine as _Eng
 

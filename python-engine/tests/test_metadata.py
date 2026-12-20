@@ -335,20 +335,22 @@ class TestGeneralMetadata:
 
 
 class TestFfprobeDiscovery:
-    def test_ffprobe_bin_prefers_path_which(self):
+    def test_ffprobe_bin_prefers_path_which(self, monkeypatch):
         """When ffprobe resolves via PATH, the helper returns exactly that."""
-        import shutil as _shutil
+        import engine as eng
 
-        from engine import _ffprobe_bin
-
-        assert _ffprobe_bin() == _shutil.which("ffprobe")
+        monkeypatch.setattr(
+            eng,
+            "_which",
+            lambda name: "/fake/ffprobe" if name == "ffprobe" else None,
+        )
+        assert eng._ffprobe_bin() == "/fake/ffprobe"
 
     def test_ffprobe_bin_falls_back_to_ffmpeg_path(self, tmp_path, monkeypatch):
         """FFMPEG_PATH-only setups (no PATH ffprobe) must still resolve —
         otherwise mkv/webm verification silently downgrades to
         extension-trust."""
         import os as _os
-        import shutil as _shutil
 
         import engine as eng
 
@@ -358,7 +360,7 @@ class TestFfprobeDiscovery:
         (bindir / f"ffmpeg{exe}").write_bytes(b"x")
         (bindir / f"ffprobe{exe}").write_bytes(b"x")
         monkeypatch.setenv("FFMPEG_PATH", str(bindir))
-        monkeypatch.setattr(_shutil, "which", lambda *a, **k: None)
+        monkeypatch.setattr(eng, "_which", lambda *a, **k: None)
         saved = eng.AudioDownloadEngine._FFMPEG_CACHE
         eng.AudioDownloadEngine._FFMPEG_CACHE = None
         try:

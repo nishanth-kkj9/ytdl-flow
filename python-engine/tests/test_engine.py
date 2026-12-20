@@ -32,6 +32,71 @@ def test_instantiation():
     assert engine is not None
 
 
+def test_which_ignores_current_directory_and_empty_path_entries(tmp_path, monkeypatch):
+    import engine as eng
+
+    exe_name = "ffmpeg.exe" if os.name == "nt" else "ffmpeg"
+    trap = tmp_path / "cwd"
+    trap.mkdir()
+    trap_exe = trap / exe_name
+    trap_exe.write_bytes(b"")
+    os.chmod(trap_exe, 0o755)
+    clean = tmp_path / "clean"
+    clean.mkdir()
+
+    monkeypatch.setenv("PATH", f"{clean}{os.pathsep}")
+    monkeypatch.chdir(trap)
+    assert eng._which("ffmpeg") is None
+
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    real_exe = bin_dir / exe_name
+    real_exe.write_bytes(b"")
+    os.chmod(real_exe, 0o755)
+    monkeypatch.setenv("PATH", str(bin_dir))
+    found = eng._which("ffmpeg")
+    assert found is not None
+    assert os.path.samefile(found, real_exe)
+
+
+def test_which_applies_pathex_on_windows(tmp_path, monkeypatch):
+    import engine as eng
+
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    target = bin_dir / "ffmpeg.exe"
+    target.write_bytes(b"")
+    os.chmod(target, 0o755)
+    monkeypatch.setattr(eng.os, "name", "nt")
+    monkeypatch.setenv("PATHEXT", f".EXE{os.pathsep}.BAT")
+    monkeypatch.setenv("PATH", str(bin_dir))
+
+    found = eng._which("ffmpeg")
+    assert found is not None
+    assert os.path.samefile(found, target)
+
+
+def test_engine_binary_lookups_use_path_only_which(monkeypatch):
+    import engine as eng
+
+    names = []
+
+    def fake_which(name):
+        names.append(name)
+        return None
+
+    monkeypatch.setattr(eng, "_which", fake_which)
+    monkeypatch.delenv("FFMPEG_PATH", raising=False)
+    monkeypatch.delenv("FFMPEG_HOME", raising=False)
+    monkeypatch.delenv("DENO_PATH", raising=False)
+    monkeypatch.setattr(eng.AudioDownloadEngine, "_FFMPEG_CACHE", None)
+    monkeypatch.setattr(eng.AudioDownloadEngine, "_DENO_CACHE", None)
+
+    eng._ffprobe_bin()
+    eng.AudioDownloadEngine._find_deno()
+    assert names == ["ffprobe", "ffmpeg", "deno"]
+
+
 def test_ffmpeg_subprocess_is_terminated_when_download_is_cancelled():
     import subprocess
     import threading

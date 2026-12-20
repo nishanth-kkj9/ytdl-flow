@@ -90,6 +90,35 @@ from helpers import format_size, format_duration, sanitize_filename
 import logger as applog
 
 
+def _which(name: str) -> str | None:
+    """Locate an executable on PATH only.
+
+    On Windows, shutil.which() implicitly prepends the current directory when
+    called without a path, and Python <3.12 does not apply PATHEXT when the
+    command contains a directory. Search PATH entries and PATHEXT directly.
+    """
+    path = os.environ.get("PATH", "")
+    if not path:
+        return None
+    exts = [""]
+    if os.name == "nt":
+        exts = [
+            ext
+            for ext in (os.environ.get("PATHEXT") or ".COM;.EXE;.BAT;.CMD").split(
+                os.pathsep
+            )
+            if ext
+        ]
+    for directory in path.split(os.pathsep):
+        if not directory:
+            continue
+        for ext in exts:
+            candidate = os.path.join(directory, name + ext)
+            if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
+                return candidate
+    return None
+
+
 class DownloadCancelledError(RuntimeError):
     def __init__(self, message: str, output_path: str | None = None):
         super().__init__(message)
@@ -1220,12 +1249,12 @@ def _embed_ffmpeg(filepath: str, meta: Metadata, ffmpeg_bin: str) -> tuple[bool,
 
 
 def _ffprobe_bin() -> str | None:
-    """Locate ffprobe. `shutil.which` first (fast path, preserves current
+    """Locate ffprobe. `_which` first (PATH-only fast path, preserves current
     behavior where PATH resolves); else the engine's own FFmpeg resolution
     (FFMPEG_PATH/HOME, known install paths), so FFMPEG_PATH-only setups
     don't silently downgrade mkv/webm verification to extension-trust (N-06).
     Same falsy contract as shutil.which: absolute path or None."""
-    found = shutil.which("ffprobe")
+    found = _which("ffprobe")
     if found:
         return found
     ff_result = AudioDownloadEngine._find_ffmpeg()
@@ -1808,7 +1837,7 @@ class AudioDownloadEngine:
         non-PATH install must set FFMPEG_PATH/FFMPEG_HOME):
           1. FFMPEG_PATH  env var
           2. FFMPEG_HOME  env var
-          3. shutil.which("ffmpeg")  (PATH)
+          3. _which("ffmpeg")  (PATH; never CWD)
           4. Beside frozen executable (PyInstaller bundled binary)
           5. Admin/root-owned system dirs (Program Files\\ffmpeg\\bin, /usr/bin, ...)
         """
@@ -1843,8 +1872,8 @@ class AudioDownloadEngine:
                 AudioDownloadEngine._FFMPEG_CACHE = result
                 return result
 
-        # 3. shutil.which
-        candidate = shutil.which("ffmpeg")
+        # 3. PATH
+        candidate = _which("ffmpeg")
         if candidate:
             result = _check(os.path.dirname(candidate))
             if result:
@@ -1901,7 +1930,7 @@ class AudioDownloadEngine:
 
         Results are cached after the first call.  Search order:
           1. DENO_PATH  env var
-          2. shutil.which("deno")
+          2. _which("deno")  (PATH; never CWD)
           3. Beside frozen executable (PyInstaller)
           4. Beside the script (python-engine/binaries/)
           5. Known installation paths
@@ -1923,8 +1952,8 @@ class AudioDownloadEngine:
                 AudioDownloadEngine._DENO_CACHE = candidate
                 return candidate
 
-        # 2. shutil.which
-        candidate = shutil.which("deno")
+        # 2. PATH
+        candidate = _which("deno")
         if candidate:
             AudioDownloadEngine._DENO_CACHE = candidate
             return candidate

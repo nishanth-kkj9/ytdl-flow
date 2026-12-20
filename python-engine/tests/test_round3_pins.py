@@ -112,9 +112,9 @@ def test_verify_format_requires_matroska_for_mkv(monkeypatch, tmp_path):
     target = tmp_path / "fake.mkv"
     target.write_bytes(b"\x00\x01\x02")  # garbage — mutagen returns None, ffprobe path
 
-    # Force the ffprobe branch: mutagen returns None for .mkv AND shutil.which
+    # Force the ffprobe branch: mutagen returns None for .mkv AND _which
     # must find an ffprobe (on this machine it may not be installed).
-    monkeypatch.setattr(eng.shutil, "which", lambda name: "/fake/ffprobe" if name == "ffprobe" else None)
+    monkeypatch.setattr(eng, "_which", lambda name: "/fake/ffprobe" if name == "ffprobe" else None)
     fake_json = json.dumps({"format": {"format_name": "mov,mp4"}})
 
     def fake_run(cmd, **kwargs):
@@ -137,7 +137,7 @@ def test_verify_format_accepts_matroska_webm(monkeypatch, tmp_path):
     target = tmp_path / "fake.webm"
     target.write_bytes(b"\x00\x01\x02")
 
-    monkeypatch.setattr(eng.shutil, "which", lambda name: "/fake/ffprobe" if name == "ffprobe" else None)
+    monkeypatch.setattr(eng, "_which", lambda name: "/fake/ffprobe" if name == "ffprobe" else None)
     fake_json = json.dumps({"format": {"format_name": "matroska,webm"}})
 
     def fake_run(cmd, **kwargs):

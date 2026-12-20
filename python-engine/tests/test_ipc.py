@@ -178,6 +178,24 @@ def test_ready_message_reports_core_python_dependency_flags(monkeypatch):
     assert msg["mutagen"] is True
 
 
+def test_ready_message_uses_path_only_which(monkeypatch):
+    import io
+    import ipc_main
+
+    buf = io.StringIO()
+    calls = []
+
+    def fake_which(name):
+        calls.append(name)
+        return None
+
+    monkeypatch.setattr(ipc_main, "_ORIGINAL_STDOUT", buf)
+    monkeypatch.setattr(ipc_main, "_which", fake_which)
+    ipc_main._emit_ready()
+
+    assert calls == ["ffmpeg", "ffprobe", "deno"]
+
+
 def test_probe_reports_missing_yt_dlp_from_the_running_interpreter(monkeypatch):
     """Corrected DX-01 behavior: do not misdiagnose a missing dependency as network trouble."""
     import io
