@@ -4,6 +4,11 @@ namespace YtdlFlow.Desktop.Services;
 
 public sealed class DownloadFileService
 {
+    private static readonly HashSet<string> AllowedOpenExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".mp3", ".m4a", ".opus", ".wav", ".mp4", ".webm", ".mkv",
+    };
+
     private readonly string _downloadDirectory;
     private readonly Action<ProcessStartInfo> _startProcess;
 
@@ -63,6 +68,11 @@ public sealed class DownloadFileService
     public void OpenFile(string path)
     {
         var target = ResolveExistingFile(path);
+        if (!AllowedOpenExtensions.Contains(Path.GetExtension(target)))
+        {
+            throw new UnauthorizedAccessException("Only downloaded media files can be opened.");
+        }
+
         _startProcess(new ProcessStartInfo
         {
             FileName = target,

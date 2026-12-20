@@ -476,6 +476,40 @@ public sealed class DownloadWorkflowTests
         Assert.Equal($"/select,\"{Path.GetFullPath(path)}\"", launched!.Arguments);
     }
 
+    [Theory]
+    [InlineData("track.mp3", true)]
+    [InlineData("track.m4a", true)]
+    [InlineData("track.opus", true)]
+    [InlineData("track.wav", true)]
+    [InlineData("video.mp4", true)]
+    [InlineData("video.webm", true)]
+    [InlineData("video.mkv", true)]
+    [InlineData("payload.exe", false)]
+    [InlineData("script.ps1", false)]
+    [InlineData("notes.txt", false)]
+    [InlineData("noextension", false)]
+    public void FileOpenAllowsOnlyDownloadedMediaExtensions(string name, bool allowed)
+    {
+        using var temporary = new TemporaryDirectory();
+        var root = Path.Combine(temporary.Path, "downloads");
+        Directory.CreateDirectory(root);
+        var path = Path.Combine(root, name);
+        File.WriteAllText(path, "content");
+        ProcessStartInfo? launched = null;
+        var service = new DownloadFileService(root, info => launched = info);
+
+        if (allowed)
+        {
+            service.OpenFile(path);
+            Assert.Equal(Path.GetFullPath(path), launched?.FileName);
+        }
+        else
+        {
+            Assert.Throws<UnauthorizedAccessException>(() => service.OpenFile(path));
+            Assert.Null(launched);
+        }
+    }
+
     [Fact]
     public void EventHandlingFollowsLifecycleAndProtectsTerminalStates()
     {
