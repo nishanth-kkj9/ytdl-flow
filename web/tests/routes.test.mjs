@@ -84,7 +84,9 @@ function request(app, method, path, body) {
 {
   const engine = makeEngine();
   const app = makeApp(probeRouter(engine));
-  const res = await request(app, "POST", "/", { url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" });
+  const res = await request(app, "POST", "/", {
+    url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+  });
   assert.strictEqual(res.status, 200, "Valid url should be 200");
   assert.ok(res.body.id, "Should return an id");
   assert.strictEqual(engine.sent.length, 1, "One command should be sent");
@@ -102,7 +104,11 @@ function request(app, method, path, body) {
   });
   assert.strictEqual(res.status, 200);
   assert.strictEqual(res.body.id, "probe:client-1", "Must echo the client id");
-  assert.strictEqual(engine.sent[0].id, "probe:client-1", "Must forward the client id");
+  assert.strictEqual(
+    engine.sent[0].id,
+    "probe:client-1",
+    "Must forward the client id",
+  );
   console.log("✓ probe: client id echoed + forwarded");
 }
 
@@ -148,8 +154,15 @@ function request(app, method, path, body) {
   for (const [label, id] of malformed) {
     const res = await request(app, "POST", "/", { url, id });
     assert.strictEqual(res.status, 400, `${label} id must be 400`);
-    assert.ok(res.body && typeof res.body.error === "string", `${label} id must return { error }`);
-    assert.strictEqual(engine.sent.length, 0, `${label} id must not reach the engine`);
+    assert.ok(
+      res.body && typeof res.body.error === "string",
+      `${label} id must return { error }`,
+    );
+    assert.strictEqual(
+      engine.sent.length,
+      0,
+      `${label} id must not reach the engine`,
+    );
   }
   // Boundary: 128 chars accepted, 129 rejected.
   const boundary = "a".repeat(128);
@@ -158,13 +171,26 @@ function request(app, method, path, body) {
   assert.strictEqual(ok.body.id, boundary, "128-char id must be echoed");
   const tooLong = await request(app, "POST", "/", { url, id: `${boundary}a` });
   assert.strictEqual(tooLong.status, 400, "129-char id must be rejected");
-  assert.strictEqual(engine.sent.length, 1, "only the accepted id reaches the engine");
+  assert.strictEqual(
+    engine.sent.length,
+    1,
+    "only the accepted id reaches the engine",
+  );
   // URL validation must run before id validation.
-  const order = await request(app, "POST", "/", { url: "https://example.com/x", id: 42 });
+  const order = await request(app, "POST", "/", {
+    url: "https://example.com/x",
+    id: 42,
+  });
   assert.strictEqual(order.status, 400, "invalid url must be 400");
-  assert.match(String(order.body.error), /url|YouTube/i, "url error must win over the id error");
+  assert.match(
+    String(order.body.error),
+    /url|YouTube/i,
+    "url error must win over the id error",
+  );
   assert.strictEqual(engine.sent.length, 1, "no command for the invalid url");
-  console.log("✓ probe: malformed ids (empty/null/number/boolean/object/array) -> 400");
+  console.log(
+    "✓ probe: malformed ids (empty/null/number/boolean/object/array) -> 400",
+  );
 }
 
 // ── Download route ───────────────────────────────────────────────────────────
@@ -247,12 +273,16 @@ function request(app, method, path, body) {
     quality: "high",
     duration: "not-a-number",
   });
-  assert.strictEqual(res.status, 200, "Download with bad duration should still be accepted");
+  assert.strictEqual(
+    res.status,
+    200,
+    "Download with bad duration should still be accepted",
+  );
   assert.strictEqual(engine.sent.length, 1, "One command should be sent");
   assert.strictEqual(
     engine.sent[0].duration,
     undefined,
-    "Non-finite duration must be omitted from the engine command"
+    "Non-finite duration must be omitted from the engine command",
   );
   console.log("✓ download: non-finite duration dropped");
 }
@@ -269,7 +299,11 @@ function request(app, method, path, body) {
     duration: 213,
   });
   assert.strictEqual(res.status, 200);
-  assert.strictEqual(engine.sent[0].duration, 213, "Finite duration must be forwarded");
+  assert.strictEqual(
+    engine.sent[0].duration,
+    213,
+    "Finite duration must be forwarded",
+  );
   console.log("✓ download: finite duration forwarded");
 }
 
@@ -288,9 +322,66 @@ function request(app, method, path, body) {
     quality: "high",
     trim_start: 10,
   });
-  assert.strictEqual(res.status, 400, "trim_start without trim_end should be 400");
-  assert.strictEqual(engine.sent.length, 0, "No command should be sent for a partial trim window");
+  assert.strictEqual(
+    res.status,
+    400,
+    "trim_start without trim_end should be 400",
+  );
+  assert.strictEqual(
+    engine.sent.length,
+    0,
+    "No command should be sent for a partial trim window",
+  );
   console.log("✓ download: trim_start without trim_end -> 400");
+}
+
+// Test 8d-2 (N-08): trim_end without trim_start is also a half-open window.
+{
+  const engine = makeEngine();
+  const app = makeApp(downloadRouter(engine));
+  const res = await request(app, "POST", "/", {
+    url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+    mode: "audio",
+    format: "mp3",
+    quality: "high",
+    trim_end: 20,
+  });
+  assert.strictEqual(
+    res.status,
+    400,
+    "trim_end without trim_start should be 400",
+  );
+  assert.strictEqual(
+    engine.sent.length,
+    0,
+    "No command should be sent for a partial trim window",
+  );
+  assert.strictEqual(engine.sent[0]?.trim_start, undefined);
+  assert.strictEqual(engine.sent[0]?.trim_end, undefined);
+  console.log("✓ download: trim_end without trim_start -> 400");
+}
+
+// Test 8d-3 (N-08): an empty/inverted trim window (end <= start) is rejected.
+{
+  const engine = makeEngine();
+  const app = makeApp(downloadRouter(engine));
+  const res = await request(app, "POST", "/", {
+    url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+    mode: "audio",
+    format: "mp3",
+    quality: "high",
+    trim_start: 20,
+    trim_end: 20,
+  });
+  assert.strictEqual(res.status, 400, "trim_end === trim_start should be 400");
+  assert.strictEqual(
+    engine.sent.length,
+    0,
+    "No command should be sent for an empty trim window",
+  );
+  assert.strictEqual(engine.sent[0]?.trim_start, undefined);
+  assert.strictEqual(engine.sent[0]?.trim_end, undefined);
+  console.log("✓ download: trim_end === trim_start -> 400");
 }
 
 // Test 8e (N-08): a complete trim window is still accepted and forwarded.
@@ -305,9 +396,17 @@ function request(app, method, path, body) {
     trim_start: 10,
     trim_end: 20,
   });
-  assert.strictEqual(res.status, 200, "Complete trim window should be accepted");
+  assert.strictEqual(
+    res.status,
+    200,
+    "Complete trim window should be accepted",
+  );
   assert.strictEqual(engine.sent.length, 1, "One command should be sent");
-  assert.strictEqual(engine.sent[0].trim_start, 10, "trim_start must be forwarded");
+  assert.strictEqual(
+    engine.sent[0].trim_start,
+    10,
+    "trim_start must be forwarded",
+  );
   assert.strictEqual(engine.sent[0].trim_end, 20, "trim_end must be forwarded");
   console.log("✓ download: complete trim window forwarded");
 }

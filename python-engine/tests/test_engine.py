@@ -15,6 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from engine import (  # noqa: E402
     AudioDownloadEngine,
     DownloadResult,
+    _best_thumbnail_url,
     _is_safe_thumbnail_url,
     _download_bytes,
     _merge_missing_info,
@@ -431,6 +432,28 @@ def test_verify_metadata_mp3_comment_uses_getall(tmp_path):
 def test_download_bytes_rejects_unsafe_url():
     # SSRF guard: internal/arbitrary URLs must never be fetched.
     assert _download_bytes("http://127.0.0.1:9/x.jpg") is None
+
+
+def test_best_thumbnail_url_avoids_webp_cover_art():
+    """yt-dlp returns .webp thumbnails; embedding WebP bytes as JPEG corrupts
+    cover art, so URL selection must resolve to a JPEG candidate instead."""
+    from unittest.mock import MagicMock, patch
+
+    info = {
+        "id": "dQw4w9WgXcQ",
+        "thumbnail": "https://i.ytimg.com/vi_webp/dQw4w9WgXcQ/maxresdefault.webp",
+        "thumbnails": [
+            {"url": "https://i.ytimg.com/vi_webp/dQw4w9WgXcQ/maxresdefault.webp"},
+            {"url": "https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg"},
+        ],
+    }
+    open_mock = MagicMock()
+    open_mock.return_value.__enter__.return_value.status = 200
+    with patch("engine._THUMB_OPENER.open", open_mock):
+        url = _best_thumbnail_url(info)
+
+    assert url.endswith("/vi/dQw4w9WgXcQ/maxresdefault.jpg")
+    assert not url.endswith(".webp")
 
 
 def test_probe_options_secure_by_default():

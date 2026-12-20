@@ -326,6 +326,25 @@ public sealed class DownloadWorkflowTests
     }
 
     [Fact]
+    public async Task BackendServiceAllowsChangingBaseAddressAfterRequests()
+    {
+        var uris = new List<Uri>();
+        using var service = CreateBackendService((request, _) =>
+        {
+            uris.Add(request.RequestUri!);
+            return Task.FromResult(JsonResponse(HttpStatusCode.OK, """{"ok":true}"""));
+        });
+
+        await service.GetHealthAsync();
+        service.SetBaseAddress(new Uri("http://127.0.0.1:49174"));
+        await service.GetHealthAsync();
+
+        Assert.Equal(2, uris.Count);
+        Assert.Equal(49173, uris[0].Port);
+        Assert.Equal(49174, uris[1].Port);
+    }
+
+    [Fact]
     public async Task BackendErrorsExposeSafeJsonMessageAndStatusCode()
     {
         using var service = CreateBackendService((_, _) =>

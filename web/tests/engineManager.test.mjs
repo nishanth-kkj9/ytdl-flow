@@ -473,6 +473,71 @@ function collect(bus, event) {
   assert.deepStrictEqual(mgr.pendingCommands.map((c) => c.id), ["a", "b", "c"]);
 }
 
+// Mid-flush backpressure (write returns false) with 3 queued commands: the
+// failed write and the unprocessed tail must be requeued in the exact
+// original order, with no duplicates.
+{
+  const bus = makeBus();
+  const mgr = new EngineManager(bus);
+  let calls = 0;
+  mgr.stdin = {
+    destroyed: false,
+    write: () => {
+      calls++;
+      // First write succeeds, second signals backpressure, third would throw.
+      if (calls === 2) return false;
+      if (calls > 2) throw new Error("EPIPE");
+      return true;
+    },
+    once: () => {},
+  };
+  mgr.pendingCommands = [
+    { cmd: "probe", id: "a", url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" },
+    { cmd: "probe", id: "b", url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" },
+    { cmd: "probe", id: "c", url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" },
+  ];
+  mgr.flushPending();
+  // "a" was written and accepted; "b" was handed to the stream (which
+  // signalled backpressure) and is now the stream's responsibility; the
+  // unprocessed tail "c" must be requeued with no duplicates.
+  assert.deepStrictEqual(
+    mgr.pendingCommands.map((c) => c.id),
+    ["c"],
+    "unprocessed tail must be requeued in order after backpressure",
+  );
+}
+
+// Dead pipe (destroyed mid-flush) with 3 queued commands: every command is
+// preserved exactly once, in order.
+{
+  const bus = makeBus();
+  const mgr = new EngineManager(bus);
+  let calls = 0;
+  mgr.stdin = {
+    get destroyed() {
+      return calls >= 1;
+    },
+    write: () => {
+      calls++;
+      return true;
+    },
+    once: () => {},
+  };
+  mgr.pendingCommands = [
+    { cmd: "probe", id: "x", url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" },
+    { cmd: "probe", id: "y", url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" },
+    { cmd: "probe", id: "z", url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" },
+  ];
+  mgr.flushPending();
+  // "x" was written to the pipe before it died; the unwritten remainder must
+  // be preserved exactly once, in order.
+  assert.deepStrictEqual(
+    mgr.pendingCommands.map((c) => c.id),
+    ["y", "z"],
+    "dead pipe must requeue the unwritten remainder in original order",
+  );
+}
+
 // Test 18 (stability): an unexpected exit with code 0 means the engine died,
 // not that it stopped cleanly — treat it exactly like a crash.
 {

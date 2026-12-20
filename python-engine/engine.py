@@ -112,6 +112,59 @@ def _ffmpeg_cancellation_scope(cancel_event: threading.Event):
             _FFMPEG_CANCELLATION.event = previous_event
 
 
+def _cancel_download(output_path: str | None) -> DownloadCancelledError:
+    """Build the cancellation error, tagged with the partial FFmpeg output."""
+    return DownloadCancelledError("Download cancelled by user.", output_path=output_path)
+
+
+def _kill_and_reap(proc) -> None:
+    """Kill a still-running subprocess and drain its pipes so it can exit."""
+    proc.kill()
+    proc.communicate()
+
+
+def _communicate_until_done(
+    proc,
+    cancel_event: threading.Event,
+    deadline: float | None,
+    output_path: str | None,
+    communication_input,
+    empty_output,
+):
+    """Poll ``proc.communicate`` in short slices until it finishes or is stopped.
+
+    Returns ``(stdout, stderr, returncode)``. Raises ``DownloadCancelledError``
+    when the cancel event fires, and re-raises ``TimeoutExpired`` when the
+    deadline passes. Each stop path kills and reaps the process exactly once.
+    """
+    while True:
+        try:
+            stdout, stderr = proc.communicate(
+                input=communication_input,
+                timeout=(
+                    min(0.1, max(0, deadline - time.monotonic()))
+                    if deadline is not None
+                    else 0.1
+                ),
+            )
+            if cancel_event.is_set():
+                raise _cancel_download(output_path)
+            return (
+                stdout or empty_output,
+                stderr or empty_output,
+                proc.returncode,
+            )
+        except subprocess.TimeoutExpired as exc:
+            # Only the first slice may carry stdin; later slices resend "".
+            communication_input = None
+            if cancel_event.is_set():
+                _kill_and_reap(proc)
+                raise _cancel_download(output_path) from exc
+            if deadline is not None and time.monotonic() >= deadline:
+                _kill_and_reap(proc)
+                raise exc
+
+
 if _YtDlpPopen is not None:
     _ORIGINAL_YTDLP_POPEN_RUN = _YtDlpPopen.run.__func__
 
@@ -131,7 +184,6 @@ if _YtDlpPopen is not None:
         )
         output_path = str(command_args[-1]) if is_ffmpeg and command_args else None
         deadline = time.monotonic() + timeout if timeout is not None else None
-        communication_input = input
         text_mode = bool(
             kwargs.get("text")
             or kwargs.get("universal_newlines")
@@ -141,37 +193,14 @@ if _YtDlpPopen is not None:
         empty_output = "" if text_mode else b""
 
         with cls(*args, **kwargs) as proc:
-            while True:
-                try:
-                    stdout, stderr = proc.communicate(
-                        input=communication_input,
-                        timeout=min(0.1, max(0, deadline - time.monotonic()))
-                        if deadline is not None
-                        else 0.1,
-                    )
-                    if cancel_event.is_set():
-                        raise DownloadCancelledError(
-                            "Download cancelled by user.",
-                            output_path=output_path,
-                        )
-                    return (
-                        stdout or empty_output,
-                        stderr or empty_output,
-                        proc.returncode,
-                    )
-                except subprocess.TimeoutExpired as exc:
-                    communication_input = None
-                    if cancel_event.is_set():
-                        proc.kill()
-                        proc.communicate()
-                        raise DownloadCancelledError(
-                            "Download cancelled by user.",
-                            output_path=output_path,
-                        ) from exc
-                    if deadline is not None and time.monotonic() >= deadline:
-                        proc.kill()
-                        proc.communicate()
-                        raise exc
+            return _communicate_until_done(
+                proc,
+                cancel_event,
+                deadline,
+                output_path,
+                input,
+                empty_output,
+            )
 
     _YtDlpPopen.run = classmethod(_run_cancellable_ytdlp_process)
 
@@ -574,6 +603,10 @@ _THUMB_OPENER = urllib.request.build_opener(_SSRFSafeRedirectHandler())
 _MAX_THUMB_BYTES = 10 * 1024 * 1024  # 10 MB
 
 
+def _is_webp_url(url: str) -> bool:
+    return urlparse(url).path.lower().endswith(".webp")
+
+
 def _best_thumbnail_url(info: dict) -> str:
     """
     Return the highest-resolution thumbnail URL available.
@@ -597,7 +630,11 @@ def _best_thumbnail_url(info: dict) -> str:
 
     # Fast path: use yt-dlp's own thumbnail URL if it looks like a full-res hit
     direct_url = info.get("thumbnail", "")
-    if direct_url and ("maxresdefault" in direct_url or "sddefault" in direct_url):
+    if (
+        direct_url
+        and ("maxresdefault" in direct_url or "sddefault" in direct_url)
+        and not _is_webp_url(direct_url)
+    ):
         return direct_url if _is_safe_thumbnail_url(direct_url) else ""
 
     # Strategy 1: probe YouTube's standard thumbnail URL hierarchy (max 2 s each).
@@ -632,7 +669,13 @@ def _best_thumbnail_url(info: dict) -> str:
     # Strategy 2: sorted thumbnails list
     thumbs = info.get("thumbnails") or []
     sorted_thumbs = sorted(
-        (t for t in thumbs if t.get("url") and _is_safe_thumbnail_url(t["url"])),
+        (
+            t
+            for t in thumbs
+            if t.get("url")
+            and _is_safe_thumbnail_url(t["url"])
+            and not _is_webp_url(t["url"])
+        ),
         key=lambda t: (t.get("width") or 0) * (t.get("height") or 0),
         reverse=True,
     )
@@ -640,7 +683,11 @@ def _best_thumbnail_url(info: dict) -> str:
         return sorted_thumbs[0]["url"]
 
     # Strategy 3: fallback to thumbnail field
-    return direct_url if _is_safe_thumbnail_url(direct_url) else ""
+    return (
+        direct_url
+        if _is_safe_thumbnail_url(direct_url) and not _is_webp_url(direct_url)
+        else ""
+    )
 
 
 def _download_bytes(url: str, timeout: int = 15) -> bytes | None:
@@ -659,7 +706,7 @@ def _download_bytes(url: str, timeout: int = 15) -> bytes | None:
                     "AppleWebKit/537.36 (KHTML, like Gecko) "
                     "Chrome/120.0.0.0 Safari/537.36"
                 ),
-                "Accept": "image/webp,image/jpeg,*/*",
+                "Accept": "image/jpeg,image/png;q=0.9,*/*;q=0.1",
             },
         )
         with _THUMB_OPENER.open(req, timeout=timeout) as r:
@@ -708,12 +755,7 @@ class Metadata:
         album = info.get("album") or info.get("playlist") or ""
 
         date_raw = info.get("upload_date", "")
-        upload_date = ""
-        if date_raw and len(date_raw) == 8 and date_raw.isdigit():
-            try:
-                upload_date = f"{date_raw[:4]}-{date_raw[4:6]}-{date_raw[6:]}"
-            except Exception:
-                pass
+        upload_date = _norm_upload_date(date_raw)
 
         genres = info.get("categories") or info.get("tags") or []
         genre = genres[0] if genres else ""
@@ -860,21 +902,56 @@ def embed_metadata(
 # ══════════════════════════════════════════════════════════════════════════════
 
 
+def _norm_upload_date(date_raw: object) -> str:
+    """Normalize yt-dlp's YYYYMMDD upload date to YYYY-MM-DD.
+
+    Returns "" for missing or malformed input; logs a warning when a non-empty
+    value is present but can't be parsed, so bad metadata isn't swallowed.
+    """
+    if not date_raw:
+        return ""
+    text = str(date_raw)
+    if len(text) == 8 and text.isdigit():
+        return f"{text[:4]}-{text[4:6]}-{text[6:]}"
+    applog.warn(f"Unexpected upload_date value (ignored): {text!r}")
+    return ""
+
+
+def _sanitized_tags(meta: Metadata) -> dict[str, str]:
+    """Sanitize every embeddable metadata field once, keyed by field name.
+
+    Shared by the Opus/MP3/MP4 embedders so the sanitization rules and the
+    field set can't drift apart between containers.
+    """
+    return {
+        "title": _sanitize_meta(meta.title),
+        "artist": _sanitize_meta(meta.artist),
+        "album": _sanitize_meta(meta.album),
+        "date": _sanitize_meta(meta.upload_date),
+        "genre": _sanitize_meta(meta.genre),
+        "web_url": _sanitize_meta(meta.webpage_url),
+        "vid_id": _sanitize_meta(meta.video_id),
+        "lang": _sanitize_meta(meta.language),
+        "desc": _sanitize_meta(meta.description),
+    }
+
+
 def _embed_opus(
     filepath: str, meta: Metadata, cover: bytes | None
 ) -> tuple[bool, bool]:
     try:
         audio = OggOpus(filepath)
+        tags = _sanitized_tags(meta)
         tag_map = {
-            "TITLE": _sanitize_meta(meta.title),
-            "ARTIST": _sanitize_meta(meta.artist),
-            "ALBUM": _sanitize_meta(meta.album),
-            "DATE": _sanitize_meta(meta.upload_date),
-            "GENRE": _sanitize_meta(meta.genre),
-            "COMMENT": _sanitize_meta(meta.webpage_url) or "Downloaded with ytdl flow",
-            "VIDEO_ID": _sanitize_meta(meta.video_id),
-            "LANGUAGE": _sanitize_meta(meta.language),
-            "DESCRIPTION": _sanitize_meta(meta.description),
+            "TITLE": tags["title"],
+            "ARTIST": tags["artist"],
+            "ALBUM": tags["album"],
+            "DATE": tags["date"],
+            "GENRE": tags["genre"],
+            "COMMENT": tags["web_url"] or "Downloaded with ytdl flow",
+            "VIDEO_ID": tags["vid_id"],
+            "LANGUAGE": tags["lang"],
+            "DESCRIPTION": tags["desc"],
         }
         # Vorbis comments: setting the key replaces the old value (idempotent).
         for k, v in tag_map.items():
@@ -931,14 +1008,15 @@ def _embed_mp3(filepath: str, meta: Metadata, cover: bytes | None) -> tuple[bool
         tags.delall("TXXX")  # we own TXXX:video_id (and don't preserve others)
         tags.delall("APIC")  # all picture frames — replaced on re-embed
 
-        title = _sanitize_meta(meta.title)
-        artist = _sanitize_meta(meta.artist)
-        album = _sanitize_meta(meta.album)
-        date = _sanitize_meta(meta.upload_date)
-        genre = _sanitize_meta(meta.genre)
-        web_url = _sanitize_meta(meta.webpage_url)
-        vid_id = _sanitize_meta(meta.video_id)
-        lang = _sanitize_meta(meta.language)
+        tags_values = _sanitized_tags(meta)
+        title = tags_values["title"]
+        artist = tags_values["artist"]
+        album = tags_values["album"]
+        date = tags_values["date"]
+        genre = tags_values["genre"]
+        web_url = tags_values["web_url"]
+        vid_id = tags_values["vid_id"]
+        lang = tags_values["lang"]
 
         if title:
             tags.add(TIT2(encoding=3, text=title))
@@ -996,15 +1074,16 @@ def _embed_mp4(filepath: str, meta: Metadata, cover: bytes | None) -> tuple[bool
         if audio.tags is None:
             audio.add_tags()
 
-        title = _sanitize_meta(meta.title)
-        artist = _sanitize_meta(meta.artist)
-        album = _sanitize_meta(meta.album)
-        date = _sanitize_meta(meta.upload_date)
-        genre = _sanitize_meta(meta.genre)
-        web_url = _sanitize_meta(meta.webpage_url)
-        vid_id = _sanitize_meta(meta.video_id)
-        lang = _sanitize_meta(meta.language)
-        desc = _sanitize_meta(meta.description)
+        values = _sanitized_tags(meta)
+        title = values["title"]
+        artist = values["artist"]
+        album = values["album"]
+        date = values["date"]
+        genre = values["genre"]
+        web_url = values["web_url"]
+        vid_id = values["vid_id"]
+        lang = values["lang"]
+        desc = values["desc"]
 
         # MP4 atoms: assignment replaces (idempotent).
         if title:

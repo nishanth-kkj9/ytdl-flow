@@ -80,6 +80,9 @@ export class EngineManager {
     // Children killed deliberately by recover() whose exit events must be
     // ignored (they are expected — not crashes).
     this.retiredChildren = new Set();
+    // True while a `drain` listener is armed on the current stdin pipe so a
+    // burst of backpressured writes doesn't arm one listener per write.
+    this._drainListenerArmed = false;
   }
 
   start() {
@@ -118,19 +121,10 @@ export class EngineManager {
     // F-06: parity with maybeRestart()'s fatal path — every discarded pending
     // command gets a terminal error so its browser row resolves instead of
     // hanging on an id the new engine will never see again.
-    const pending = this.pendingCommands;
-    this.pendingCommands = [];
-    const pendingDownloadIds = new Set(
-      pending.filter((cmd) => cmd.cmd === "download" && cmd.id).map((cmd) => String(cmd.id)),
+    const pendingDownloadIds = this._failPendingCommands(
+      "EngineRestarted",
+      "Engine was restarted before this command ran — please retry.",
     );
-    for (const cmd of pending) {
-      this.bus.emit("error", {
-        type: "error",
-        id: cmd.id || "",
-        error_type: "EngineRestarted",
-        error: "Engine was restarted before this command ran — please retry.",
-      });
-    }
     const activeDownloadIds = [...this.activeDownloadIds];
     this.activeDownloadIds.clear();
     for (const id of activeDownloadIds) {
@@ -145,6 +139,31 @@ export class EngineManager {
     this._failPendingJobRequests();
     this.spawn();
     return true;
+  }
+
+  /**
+   * Discard every queued command, emitting one terminal error per command.
+   * Returns the set of download ids that were already reported this way so
+   * callers never emit a second error for the same id.
+   *
+   * @param {string} errorType
+   * @param {string} message
+   * @returns {Set<string>}
+   */
+  _failPendingCommands(errorType, message) {
+    const pending = this.pendingCommands;
+    this.pendingCommands = [];
+    const failedDownloadIds = new Set();
+    for (const cmd of pending) {
+      if (cmd.cmd === "download" && cmd.id) failedDownloadIds.add(String(cmd.id));
+      this.bus.emit("error", {
+        type: "error",
+        id: cmd.id || "",
+        error_type: errorType,
+        error: message,
+      });
+    }
+    return failedDownloadIds;
   }
 
   spawn() {
@@ -166,6 +185,8 @@ export class EngineManager {
     });
     this.child = child;
     this.stdin = child.stdin;
+    // A new pipe starts with no drain listener armed.
+    this._drainListenerArmed = false;
 
     const stdout = readline.createInterface({ input: child.stdout });
     stdout.on("line", (rawLine) => {
@@ -348,17 +369,10 @@ export class EngineManager {
     if (this.restartAttempts >= this.config.engineMaxRestarts) {
       this.fatalError = true;
       // Emit a terminal error for each pending command before discarding
-      const pending = this.pendingCommands;
-      this.pendingCommands = [];
-      for (const cmd of pending) {
-        const id = cmd.id || "";
-        this.bus.emit("error", {
-          type: "error",
-          id,
-          error_type: "EngineFatalError",
-          error: "Engine crashed and could not be restarted.",
-        });
-      }
+      this._failPendingCommands(
+        "EngineFatalError",
+        "Engine crashed and could not be restarted.",
+      );
       // Any in-flight jobs queries can never be answered — release them.
       this._failPendingJobRequests();
       this.bus.emit("fatal_error", {
@@ -436,8 +450,16 @@ export class EngineManager {
       return;
     }
     if (!ok) {
-      // Resume writing queued commands once the outgoing buffer drains.
-      this.stdin.once("drain", () => this.flushPending());
+      // Resume writing queued commands once the outgoing buffer drains. Arm
+      // at most ONE listener per pipe: a burst of writes that all hit
+      // backpressure would otherwise stack a listener per write.
+      if (!this._drainListenerArmed) {
+        this._drainListenerArmed = true;
+        this.stdin.once("drain", () => {
+          this._drainListenerArmed = false;
+          this.flushPending();
+        });
+      }
     }
   }
 

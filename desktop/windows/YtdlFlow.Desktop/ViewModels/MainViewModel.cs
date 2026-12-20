@@ -8,8 +8,7 @@ using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using System.Net.WebSockets;
 using System.Text.Json;
-using Windows.Storage.Pickers;
-using WinRT.Interop;
+using Microsoft.Windows.Storage.Pickers;
 using YtdlFlow.Desktop.Models;
 using YtdlFlow.Desktop.Services;
 
@@ -160,6 +159,7 @@ public partial class MainViewModel : ObservableObject
             await RefreshBackendStatusAsync(_lifetime.Token);
             await RefreshHistoryAsync(_lifetime.Token);
             _statusMonitor = MonitorBackendStatusAsync(_lifetime.Token);
+            StatusMessage = "Local backend ready.";
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)
         {
@@ -306,10 +306,7 @@ public partial class MainViewModel : ObservableObject
 
     public async Task PickDownloadFolderAsync(Window owner)
     {
-        var picker = new FolderPicker();
-        picker.FileTypeFilter.Add("*");
-        InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(owner));
-
+        var picker = new FolderPicker(owner.AppWindow.Id);
         var result = await picker.PickSingleFolderAsync();
         if (result is null)
         {

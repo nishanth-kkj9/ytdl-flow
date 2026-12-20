@@ -39,6 +39,18 @@ function clearProbeTimeout(requestId?: string): void {
   activeProbeRequestId = null;
 }
 
+/** True when `requestId` is still the active probe and the ack echoed it exactly. */
+function isCurrentProbe(
+  requestId: string,
+  ack: { id?: string } | null | undefined,
+): boolean {
+  return (
+    activeProbeRequestId === requestId &&
+    typeof ack?.id === "string" &&
+    ack.id === requestId
+  );
+}
+
 export type LogLevel = LogEntry["level"];
 
 /** Extracts a download UUID from a log message if present (for correlation). */
@@ -124,6 +136,10 @@ interface DownloadState {
   setMetadataResult: (result: MetadataResult | null) => void;
   /** Clear the watchdog; pass the owning request id to reject stale events. */
   clearProbeTimeout: (requestId?: string) => void;
+  /** Shared probe-failure state write (REST error, protocol error, timeout). */
+  failProbe: (message: string) => void;
+  /** Arm the 75 s watchdog for a request whose REST ack was accepted. */
+  armProbeWatchdog: (requestId: string) => void;
   addLog: (message: string, level?: "info" | "warn" | "error") => void;
   clearLogs: () => void;
   setWsConnected: (connected: boolean) => void;
@@ -291,9 +307,9 @@ export const useDownloadStore = create<DownloadState>((set, get) => ({
       probeInFlight: true,
       probeRequestId: requestId,
     });
-    let ack: unknown;
+    let ack: { id?: string } | null;
     try {
-      ack = await invoke<{ id?: string }>("probe_url", { url, id: requestId });
+      ack = await invoke<{ id?: string } | null>("probe_url", { url, id: requestId });
     } catch (error) {
       // An early WS result may have already finished this request, or a newer
       // probe may have replaced it. A stale REST failure must not overwrite
@@ -303,12 +319,7 @@ export const useDownloadStore = create<DownloadState>((set, get) => ({
         return;
       }
       clearProbeTimeout(requestId);
-      set({
-        statusMessage: "Probe failed.",
-        probeError: String(error),
-        probeInFlight: false,
-        probeRequestId: null,
-      });
+      get().failProbe(String(error));
       get().addLog(`probe_url error: ${String(error)}`, "error");
       return;
     }
@@ -325,24 +336,28 @@ export const useDownloadStore = create<DownloadState>((set, get) => ({
     // N-09: the ack must echo the submitted id exactly. Missing, empty,
     // malformed, or different ids are protocol errors — adopting a server id
     // would let a mismatched result update the wrong request.
-    const ackId =
-      ack && typeof ack === "object"
-        ? (ack as { id?: unknown }).id
-        : undefined;
-    if (typeof ackId !== "string" || ackId !== requestId) {
-      const acknowledged = ackId === undefined ? "no id" : JSON.stringify(ackId);
+    if (!isCurrentProbe(requestId, ack)) {
+      const acknowledged = ack === undefined ? "no id" : JSON.stringify(ack);
       const message = `Probe protocol error: server acknowledged ${acknowledged} instead of ${requestId}.`;
       clearProbeTimeout(requestId);
-      set({
-        statusMessage: "Probe failed.",
-        probeError: message,
-        probeInFlight: false,
-        probeRequestId: null,
-      });
+      get().failProbe(message);
       get().addLog(message, "error");
       return;
     }
     get().addLog(`Probe requested: ${url}`);
+    get().armProbeWatchdog(requestId);
+  },
+
+  failProbe: (message) => {
+    set({
+      statusMessage: "Probe failed.",
+      probeError: message,
+      probeInFlight: false,
+      probeRequestId: null,
+    });
+  },
+
+  armProbeWatchdog: (requestId) => {
     // F-11/N-09: the REST ack returns immediately; the RESULT arrives over WS.
     // The watchdog is owned by this request id and fires 75 s after the ack,
     // leaving margin over the engine's 60 s budget. A lost event therefore
