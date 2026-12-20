@@ -353,7 +353,7 @@
                                         <StackPanel Spacing="6">
                                             <TextBlock Text="{x:Bind Title, Mode=OneTime}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" />
                                             <TextBlock Text="{x:Bind Summary, Mode=OneTime}" />
-                                            <TextBlock Text="{x:Bind DownloadedAt, Mode=OneTime}" FontSize="12" />
+                                            <TextBlock Text="{x:Bind DownloadedAtDisplay, Mode=OneTime}" FontSize="12" />
                                             <TextBlock Text="{x:Bind FilePath, Mode=OneTime}" FontSize="12" TextWrapping="WrapWholeWords" />
                                         </StackPanel>
                                         <StackPanel Grid.Column="1" Spacing="6" VerticalAlignment="Center">

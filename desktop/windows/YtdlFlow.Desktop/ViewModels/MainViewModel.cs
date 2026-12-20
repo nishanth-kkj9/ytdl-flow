@@ -26,6 +26,7 @@ public partial class MainViewModel : ObservableObject
     private readonly SemaphoreSlim _statusGate = new(1, 1);
     private readonly DispatcherQueue _dispatcher;
     private readonly CancellationTokenSource _lifetime = new();
+    private string? backendErrorMessage;
     private ProbeMetadata? _probeMetadata;
     private Task? _statusMonitor;
     private bool _initialized;
@@ -1031,6 +1032,8 @@ public partial class MainViewModel : ObservableObject
             var health = await _backendService.GetHealthAsync(cancellationToken);
             BackendStatus = health.Ok ? "Node server running" : $"Backend unavailable: {health.Message}";
             EngineStatus = health.EngineReady ? "Engine ready" : "Python engine starting";
+            ErrorMessage = ClearStaleBackendError(ErrorMessage, backendErrorMessage);
+            backendErrorMessage = null;
 
             var status = await _backendService.GetStatusAsync(cancellationToken);
             _downloadQueue.Reconcile(
@@ -1051,7 +1054,8 @@ public partial class MainViewModel : ObservableObject
         {
             BackendStatus = "Backend unavailable";
             EngineStatus = "Engine status unavailable";
-            ErrorMessage = error.Message;
+            backendErrorMessage = error.Message;
+            ErrorMessage = backendErrorMessage;
         }
         finally
         {
@@ -1235,6 +1239,11 @@ public partial class MainViewModel : ObservableObject
             Path.TrimEndingDirectorySeparator(left),
             Path.TrimEndingDirectorySeparator(right),
             OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+
+    internal static string ClearStaleBackendError(string current, string? backendError) =>
+        backendError is not null && string.Equals(current, backendError, StringComparison.Ordinal)
+            ? string.Empty
+            : current;
 
     private static bool IsBackendFailure(Exception error) =>
         error is HttpRequestException or IOException or JsonException or

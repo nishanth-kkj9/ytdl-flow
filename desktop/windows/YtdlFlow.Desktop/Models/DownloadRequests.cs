@@ -104,6 +104,16 @@ public sealed class DownloadHistoryRecord
     [JsonPropertyName("thumbnail")]
     public string? Thumbnail { get; set; }
 
+    [JsonIgnore]
+    public string DownloadedAtDisplay =>
+        DateTimeOffset.TryParse(
+            DownloadedAt,
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.RoundtripKind,
+            out var parsed)
+            ? parsed.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)
+            : DownloadedAt ?? string.Empty;
+
     public bool CanOpenFile => !string.IsNullOrWhiteSpace(FilePath);
 
     public string Summary =>

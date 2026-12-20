@@ -270,6 +270,32 @@ public sealed class DownloadWorkflowTests
     }
 
     [Fact]
+    public void HistoryTimestampsDisplayLocalMinutesInsteadOfRawIso()
+    {
+        var record = new DownloadHistoryRecord { DownloadedAt = "2026-12-20T11:13:17.060Z" };
+        var expected = DateTimeOffset.Parse(
+            "2026-12-20T11:13:17.060Z",
+            System.Globalization.CultureInfo.InvariantCulture).ToLocalTime().ToString(
+            "yyyy-MM-dd HH:mm",
+            System.Globalization.CultureInfo.InvariantCulture);
+
+        Assert.Equal(expected, record.DownloadedAtDisplay);
+        Assert.DoesNotContain("T", record.DownloadedAtDisplay);
+        Assert.Equal("not a date", new DownloadHistoryRecord { DownloadedAt = "not a date" }.DownloadedAtDisplay);
+        Assert.Equal(string.Empty, new DownloadHistoryRecord().DownloadedAtDisplay);
+    }
+
+    [Fact]
+    public void BackendRefreshClearsItsOwnStaleErrorButKeepsUnrelatedOnes()
+    {
+        const string monitorError = "No connection could be made because the target machine actively refused it. (127.0.0.1:48914)";
+
+        Assert.Equal(string.Empty, MainViewModel.ClearStaleBackendError(monitorError, monitorError));
+        Assert.Equal("Paste a YouTube URL before probing.", MainViewModel.ClearStaleBackendError("Paste a YouTube URL before probing.", monitorError));
+        Assert.Equal(monitorError, MainViewModel.ClearStaleBackendError(monitorError, null));
+    }
+
+    [Fact]
     public void ProbeMetadataMatchesCanonicalVideoIdsAndThumbnailsRequireTrustedHttpsHosts()
     {
         Assert.True(MainViewModel.SameVideo(
