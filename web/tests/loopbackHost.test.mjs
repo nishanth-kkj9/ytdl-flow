@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import net from "node:net";
 import { test } from "node:test";
 import { startServer } from "../server.mjs";
 
@@ -35,8 +36,16 @@ test("startServer rejects a non-loopback HOST", async () => {
   );
 });
 
+// Some sandboxes/CI runners have no IPv6 loopback (EAFNOSUPPORT); skip ::1 there.
+const ipv6Available = await new Promise((resolve) => {
+  const probe = net.createServer();
+  probe.once("error", () => resolve(false));
+  probe.listen(0, "::1", () => probe.close(() => resolve(true)));
+});
+
 for (const host of ["127.0.0.1", "localhost", "::1"]) {
-  test(`startServer accepts the loopback HOST ${host}`, async () => {
+  const skip = host === "::1" && !ipv6Available && "no IPv6 loopback";
+  test(`startServer accepts the loopback HOST ${host}`, { skip }, async () => {
     let app;
     try {
       app = await startServer({
