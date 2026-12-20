@@ -7,6 +7,7 @@ metadata correctness depends on real container behaviour, not mocked objects.
 Cover art: tests use a minimal valid JPEG (smallest possible — 134 bytes)
 generated inline as base64, avoiding external image dependencies.
 """
+
 import base64
 import os
 import shutil
@@ -21,6 +22,9 @@ from engine import (  # noqa: E402
     _sanitize_meta,
     _norm_for_compare,
     _collision_safe_tmp,
+    _cover_mime,
+    _embed_mp3,
+    _embed_mp4,
     Metadata,
     embed_metadata,
     verify_metadata,
@@ -65,7 +69,19 @@ def _make_sample_media(tmp_path: str, ext: str) -> str:
     elif ext == "mp3":
         codec_args = ["-q:a", "9"]
     import subprocess
-    cmd = ["ffmpeg", "-y", "-f", "lavfi", "-i", f"anullsrc=r={rate}:cl=mono", "-t", "0.1", *codec_args, filepath]
+
+    cmd = [
+        "ffmpeg",
+        "-y",
+        "-f",
+        "lavfi",
+        "-i",
+        f"anullsrc=r={rate}:cl=mono",
+        "-t",
+        "0.1",
+        *codec_args,
+        filepath,
+    ]
     r = subprocess.run(cmd, capture_output=True, timeout=30)
     if r.returncode != 0 or not os.path.exists(filepath):
         pytest.skip(f"ffmpeg failed to generate .{ext} fixture")
@@ -74,17 +90,23 @@ def _make_sample_media(tmp_path: str, ext: str) -> str:
 
 def _make_meta(**overrides) -> Metadata:
     defaults = {
-        "title": "Test Video Title", "artist": "Test Channel",
-        "album": "Test Album", "upload_date": "2026-01-15",
-        "genre": "Music", "webpage_url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
-        "video_id": "dQw4w9WgXcQ", "language": "eng",
-        "description": "A test video description.", "thumbnail_url": "",
+        "title": "Test Video Title",
+        "artist": "Test Channel",
+        "album": "Test Album",
+        "upload_date": "2026-01-15",
+        "genre": "Music",
+        "webpage_url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        "video_id": "dQw4w9WgXcQ",
+        "language": "eng",
+        "description": "A test video description.",
+        "thumbnail_url": "",
     }
     defaults.update(overrides)
     return Metadata(**defaults)
 
 
 # ── Sanitization ──────────────────────────────────────────────────────────────
+
 
 class TestSanitization:
     def test_strips_control_characters(self):
@@ -114,6 +136,32 @@ class TestNormalization:
         assert _norm_for_compare("½") == _norm_for_compare("1⁄2")
 
 
+class TestCoverMime:
+    _PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 16
+
+    def test_png_bytes_are_labelled_png(self):
+        assert _cover_mime(self._PNG) == "image/png"
+
+    def test_jpeg_bytes_are_labelled_jpeg(self):
+        assert _cover_mime(_MINIMAL_JPEG) == "image/jpeg"
+
+    def test_mp3_png_cover_uses_png_mime(self, tmp_path):
+        from mutagen.id3 import ID3
+
+        path = _make_sample_media(str(tmp_path), "mp3")
+        ok, art = _embed_mp3(path, _make_meta(), self._PNG)
+        assert ok and art
+        assert ID3(path).getall("APIC")[0].mime == "image/png"
+
+    def test_mp4_png_cover_uses_png_format(self, tmp_path):
+        from mutagen.mp4 import MP4, MP4Cover
+
+        path = _make_sample_media(str(tmp_path), "m4a")
+        ok, art = _embed_mp4(path, _make_meta(), self._PNG)
+        assert ok and art
+        assert MP4(path).tags["covr"][0].imageformat == MP4Cover.FORMAT_PNG
+
+
 class TestCollisionSafeTmp:
     def test_unique_names(self):
         paths = {_collision_safe_tmp("/tmp/test.mp3") for _ in range(100)}
@@ -124,6 +172,7 @@ class TestCollisionSafeTmp:
 
 
 # ── MP3 ───────────────────────────────────────────────────────────────────────
+
 
 @pytest.mark.skipif(not FFMPEG_AVAILABLE, reason="ffmpeg required for fixtures")
 class TestMP3Metadata:
@@ -140,12 +189,15 @@ class TestMP3Metadata:
 
     def test_idempotency_no_duplicates(self, tmp_path):
         from mutagen.id3 import ID3
+
         filepath = _make_sample_media(str(tmp_path), "mp3")
         meta = _make_meta()
         for _ in range(3):
             embed_metadata(filepath, meta, cover_art=False)
         tags = ID3(filepath)
-        assert len(tags.getall("TIT2")) == 1, f"Expected 1 TIT2, got {len(tags.getall('TIT2'))}"
+        assert len(tags.getall("TIT2")) == 1, (
+            f"Expected 1 TIT2, got {len(tags.getall('TIT2'))}"
+        )
         assert len(tags.getall("TPE1")) == 1
 
     def test_unicode(self, tmp_path):
@@ -157,8 +209,17 @@ class TestMP3Metadata:
 
     def test_missing_optional_fields(self, tmp_path):
         filepath = _make_sample_media(str(tmp_path), "mp3")
-        meta = _make_meta(title="Only Title", artist="OA", album="", upload_date="",
-                          genre="", webpage_url="", video_id="", language="", description="")
+        meta = _make_meta(
+            title="Only Title",
+            artist="OA",
+            album="",
+            upload_date="",
+            genre="",
+            webpage_url="",
+            video_id="",
+            language="",
+            description="",
+        )
         meta_ok, _ = embed_metadata(filepath, meta, cover_art=False)
         assert meta_ok
         verify = verify_metadata(filepath, meta)
@@ -167,6 +228,7 @@ class TestMP3Metadata:
 
 
 # ── Opus ──────────────────────────────────────────────────────────────────────
+
 
 @pytest.mark.skipif(not FFMPEG_AVAILABLE, reason="ffmpeg required for fixtures")
 class TestOpusMetadata:
@@ -180,6 +242,7 @@ class TestOpusMetadata:
 
     def test_idempotency(self, tmp_path):
         from mutagen.oggopus import OggOpus
+
         filepath = _make_sample_media(str(tmp_path), "opus")
         meta = _make_meta()
         for _ in range(3):
@@ -189,6 +252,7 @@ class TestOpusMetadata:
 
 
 # ── M4A / MP4 ─────────────────────────────────────────────────────────────────
+
 
 @pytest.mark.skipif(not FFMPEG_AVAILABLE, reason="ffmpeg required for fixtures")
 class TestMP4Metadata:
@@ -203,6 +267,7 @@ class TestMP4Metadata:
 
     def test_idempotency(self, tmp_path):
         from mutagen.mp4 import MP4
+
         filepath = _make_sample_media(str(tmp_path), "m4a")
         meta = _make_meta()
         for _ in range(3):
@@ -212,6 +277,7 @@ class TestMP4Metadata:
 
 
 # ── WAV ───────────────────────────────────────────────────────────────────────
+
 
 @pytest.mark.skipif(not FFMPEG_AVAILABLE, reason="ffmpeg required for fixtures")
 class TestWAVMetadata:
@@ -227,11 +293,13 @@ class TestWAVMetadata:
         meta = _make_meta()
         embed_metadata(filepath, meta, cover_art=False)
         verify = verify_metadata(filepath, meta)
-        assert "cover_art" not in verify, \
+        assert "cover_art" not in verify, (
             "cover_art must be absent (NOT_SUPPORTED, not FAIL)"
+        )
 
 
 # ── MKV ───────────────────────────────────────────────────────────────────────
+
 
 @pytest.mark.skipif(not FFMPEG_AVAILABLE, reason="ffmpeg required for fixtures")
 class TestMKVMetadata:
@@ -243,6 +311,7 @@ class TestMKVMetadata:
 
 
 # ── General ───────────────────────────────────────────────────────────────────
+
 
 class TestGeneralMetadata:
     def test_metadata_from_info_sanitizes_description(self):
@@ -263,6 +332,7 @@ class TestGeneralMetadata:
 
 
 # ── ffprobe discovery (N-06) ───────────────────────────────────────────────
+
 
 class TestFfprobeDiscovery:
     def test_ffprobe_bin_prefers_path_which(self):

@@ -12,8 +12,8 @@ Improvements over v3:
     maxresdefault / hqdefault from YouTube thumbnail URL patterns.
   • Proper cover-art embedding for ALL three formats:
       opus  → base64-encoded FLAC Picture in metadata_block_picture tag
-      mp3   → ID3 APIC frame (image/jpeg)
-      aac   → mutagen MP4 covr atom (MP4Cover.FORMAT_JPEG)
+      mp3   → ID3 APIC frame (image/jpeg or image/png)
+      aac   → mutagen MP4 covr atom (MP4Cover.FORMAT_JPEG or FORMAT_PNG)
   • Full file-logger integration (logger.py).
   • Exponential back-off retry (from audio_downloader).
   • Cooperative cancellation via threading.Event.
@@ -114,7 +114,9 @@ def _ffmpeg_cancellation_scope(cancel_event: threading.Event):
 
 def _cancel_download(output_path: str | None) -> DownloadCancelledError:
     """Build the cancellation error, tagged with the partial FFmpeg output."""
-    return DownloadCancelledError("Download cancelled by user.", output_path=output_path)
+    return DownloadCancelledError(
+        "Download cancelled by user.", output_path=output_path
+    )
 
 
 def _kill_and_reap(proc) -> None:
@@ -607,6 +609,11 @@ def _is_webp_url(url: str) -> bool:
     return urlparse(url).path.lower().endswith(".webp")
 
 
+def _cover_mime(cover: bytes) -> str:
+    """Label cover bytes by magic number so PNG thumbnails are not tagged JPEG."""
+    return "image/png" if cover.startswith(b"\x89PNG\r\n\x1a\n") else "image/jpeg"
+
+
 def _best_thumbnail_url(info: dict) -> str:
     """
     Return the highest-resolution thumbnail URL available.
@@ -968,7 +975,7 @@ def _embed_opus(
                 pic = Picture()
                 pic.data = cover
                 pic.type = 3
-                pic.mime = "image/jpeg"
+                pic.mime = _cover_mime(cover)
                 pic.desc = "Cover"
                 pic.width = pic.height = pic.depth = pic.colors = 0
                 encoded = base64.b64encode(pic.write()).decode("ascii")
@@ -1049,7 +1056,11 @@ def _embed_mp3(filepath: str, meta: Metadata, cover: bytes | None) -> tuple[bool
             try:
                 tags.add(
                     APIC(
-                        encoding=3, mime="image/jpeg", type=3, desc="Cover", data=cover
+                        encoding=3,
+                        mime=_cover_mime(cover),
+                        type=3,
+                        desc="Cover",
+                        data=cover,
                     )
                 )
                 art_ok = True
@@ -1114,7 +1125,12 @@ def _embed_mp4(filepath: str, meta: Metadata, cover: bytes | None) -> tuple[bool
         art_ok = False
         if cover:
             try:
-                audio.tags["covr"] = [MP4Cover(cover, imageformat=MP4Cover.FORMAT_JPEG)]
+                image_format = (
+                    MP4Cover.FORMAT_PNG
+                    if _cover_mime(cover) == "image/png"
+                    else MP4Cover.FORMAT_JPEG
+                )
+                audio.tags["covr"] = [MP4Cover(cover, imageformat=image_format)]
                 art_ok = True
             except Exception as exc:
                 applog.warn(f"MP4 cover art embed failed: {exc}")
@@ -1847,8 +1863,12 @@ class AudioDownloadEngine:
         #    or D:-Z:\ffmpeg (which stay excluded on purpose).
         system_dirs = (
             [
-                os.path.join(os.environ.get("ProgramFiles", r"C:\Program Files"), "ffmpeg", "bin"),
-                os.path.join(os.environ.get("ProgramFiles", r"C:\Program Files"), "FFmpeg", "bin"),
+                os.path.join(
+                    os.environ.get("ProgramFiles", r"C:\Program Files"), "ffmpeg", "bin"
+                ),
+                os.path.join(
+                    os.environ.get("ProgramFiles", r"C:\Program Files"), "FFmpeg", "bin"
+                ),
             ]
             if is_win
             else ["/usr/bin", "/usr/local/bin", "/opt/homebrew/bin"]
@@ -2649,7 +2669,9 @@ class AudioDownloadEngine:
         # ("has already been downloaded"); report that instead of implying a
         # fresh fetch. F-13: no-FFmpeg video downloads ride a warning too.
         warnings: list[str] = []
-        if reused_preexisting and "has already been downloaded" in (self._last_stderr or ""):
+        if reused_preexisting and "has already been downloaded" in (
+            self._last_stderr or ""
+        ):
             warnings.append("file already existed — not re-downloaded")
         if trim_failed:
             warnings.append("trim failed — the full-length file was kept")
