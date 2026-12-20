@@ -5,7 +5,8 @@ import crypto from "node:crypto";
 // the server without a token (loopback only, single user), so it is unaffected.
 //
 // First visit:  http://127.0.0.1:3000/?key=<token>  -> sets an HttpOnly,
-// SameSite=Strict cookie and redirects to the same URL without the key.
+// SameSite=Strict cookie (Secure when behind an HTTPS proxy) and redirects to
+// the same URL without the key.
 // Scripts may send `Authorization: Bearer <token>` instead.
 
 export const OWNER_COOKIE = "ytdl_owner";
@@ -47,9 +48,14 @@ export function ownerGate(token) {
     const url = new URL(req.originalUrl, "http://localhost");
     const key = url.searchParams.get("key");
     if (key && tokensMatch(key, token)) {
+      const forwardedProto = String(req.headers["x-forwarded-proto"] || "")
+        .split(",")[0]
+        .trim()
+        .toLowerCase();
+      const secure = req.secure || forwardedProto === "https";
       res.setHeader(
         "Set-Cookie",
-        `${OWNER_COOKIE}=${encodeURIComponent(token)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${MAX_AGE_S}`,
+        `${OWNER_COOKIE}=${encodeURIComponent(token)}; HttpOnly; SameSite=Strict;${secure ? " Secure;" : ""} Path=/; Max-Age=${MAX_AGE_S}`,
       );
       url.searchParams.delete("key");
       return res.redirect(303, url.pathname + url.search);

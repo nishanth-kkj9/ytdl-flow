@@ -54,6 +54,13 @@ test("owner gate blocks visitors, accepts key/cookie/bearer, gates WebSocket", a
     const cookie = login.headers["set-cookie"][0].split(";")[0];
     assert.match(login.headers["set-cookie"][0], /HttpOnly/);
     assert.match(login.headers["set-cookie"][0], /SameSite=Strict/);
+    assert.doesNotMatch(login.headers["set-cookie"][0], /\bSecure\b/);
+
+    const secureLogin = await get(app.address, "/api/health?key=" + TOKEN, {
+      "X-Forwarded-Proto": "https",
+    });
+    assert.equal(secureLogin.statusCode, 303);
+    assert.match(secureLogin.headers["set-cookie"][0], /;\s*Secure\b/);
 
     assert.equal(
       (await get(app.address, "/api/health", { Cookie: cookie })).statusCode,
