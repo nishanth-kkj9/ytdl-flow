@@ -108,6 +108,11 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    private void StartDownloadButton_Click(object sender, RoutedEventArgs e)
+    {
+        AppNavigationView.SelectedItem = AppNavigationView.MenuItems[0];
+    }
+
     private async void ClearHistoryButton_Click(object sender, RoutedEventArgs e)
     {
         var dialog = new ContentDialog

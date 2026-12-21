@@ -40,6 +40,10 @@ public partial class MainViewModel : ObservableObject
         _backendSupervisor.BackendExited += OnBackendExited;
         _eventClient.ConnectionStateChanged += OnConnectionStateChanged;
         _eventClient.EventReceived += OnEngineEvent;
+        _downloadQueue.CollectionChanged += (_, _) =>
+            OnPropertyChanged(nameof(QueueEmptyVisibility));
+        History.CollectionChanged += (_, _) =>
+            OnPropertyChanged(nameof(HistoryEmptyVisibility));
     }
 
     [ObservableProperty]
@@ -64,7 +68,7 @@ public partial class MainViewModel : ObservableObject
     private string metadataTitle = "No metadata yet";
 
     [ObservableProperty]
-    private string metadataDetails = "Paste a YouTube URL and select Probe to retrieve its metadata.";
+    private string metadataDetails = "Paste a YouTube URL and select Get details to retrieve its metadata.";
 
     [ObservableProperty]
     private string errorMessage = string.Empty;
@@ -138,6 +142,20 @@ public partial class MainViewModel : ObservableObject
 
     public Visibility HistoryPageVisibility =>
         IsHistoryPage ? Visibility.Visible : Visibility.Collapsed;
+
+    public Visibility QueueEmptyVisibility =>
+        Queue.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+    public Visibility HistoryEmptyVisibility =>
+        !IsLoadingHistory &&
+        History.Count == 0 &&
+        !string.IsNullOrWhiteSpace(HistoryStatusMessage) &&
+        HistoryStatusMessage != "Could not load download history."
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+
+    public Visibility ProbeThumbnailPlaceholderVisibility =>
+        ProbeThumbnail is null ? Visibility.Visible : Visibility.Collapsed;
 
     public bool HasActiveJobs => _downloadQueue.Any(item => item.IsActive);
 
@@ -1317,6 +1335,15 @@ public partial class MainViewModel : ObservableObject
     partial void OnIsClearingHistoryChanged(bool value) =>
         OnPropertyChanged(nameof(HistoryActionsEnabled));
 
+    partial void OnIsLoadingHistoryChanged(bool value) =>
+        OnPropertyChanged(nameof(HistoryEmptyVisibility));
+
+    partial void OnHistoryStatusMessageChanged(string value) =>
+        OnPropertyChanged(nameof(HistoryEmptyVisibility));
+
+    partial void OnProbeThumbnailChanged(ImageSource? value) =>
+        OnPropertyChanged(nameof(ProbeThumbnailPlaceholderVisibility));
+
     partial void OnUrlChanged(string value)
     {
         if (_probeMetadata is null || SameVideo(value, _probeMetadata.WebpageUrl))
@@ -1327,7 +1354,7 @@ public partial class MainViewModel : ObservableObject
         _probeMetadata = null;
         ProbeThumbnail = null;
         MetadataTitle = "No metadata yet";
-        MetadataDetails = "Paste a YouTube URL and select Probe to retrieve its metadata.";
+        MetadataDetails = "Paste a YouTube URL and select Get details to retrieve its metadata.";
     }
 
     partial void OnIsProbingChanged(bool value) => OnPropertyChanged(nameof(ProbeEnabled));

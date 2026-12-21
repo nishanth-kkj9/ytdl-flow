@@ -52,6 +52,11 @@ separate brand layer and is **not** part of these UI tokens.
 
 - **Dark-only.** Background and text are fixed (`#08080D` / `#E2E8F0`, L74–75);
   there is no light theme and no `prefers-color-scheme` switch.
+- The native WinUI shell follows the same dark foundation through brushes in
+  `desktop/windows/YtdlFlow.Desktop/App.xaml`: `#08080D` ground, `#111118`
+  surfaces, `#1A1A24` raised surfaces, and `#E2E8F0` primary text. Keep native
+  controls and their keyboard/focus behavior; use the app accent colors only
+  for format or status meaning, not decorative chrome.
 
 ## Reduced motion
 

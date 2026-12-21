@@ -1,12 +1,25 @@
 <Application
     x:Class="YtdlFlow.Desktop.App"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    RequestedTheme="Dark">
     <Application.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
             </ResourceDictionary.MergedDictionaries>
+            <SolidColorBrush x:Key="AppBackgroundBrush" Color="#08080D" />
+            <SolidColorBrush x:Key="AppSurfaceBrush" Color="#111118" />
+            <SolidColorBrush x:Key="AppRaisedBrush" Color="#1A1A24" />
+            <SolidColorBrush x:Key="AppTextBrush" Color="#E2E8F0" />
+            <SolidColorBrush x:Key="AppSecondaryTextBrush" Color="#A6B5CC" />
+            <SolidColorBrush x:Key="AppPrimaryActionBrush" Color="#E2E8F0" />
+            <SolidColorBrush x:Key="AppPrimaryActionTextBrush" Color="#08080D" />
+            <Style x:Key="PrimaryActionButtonStyle" TargetType="Button">
+                <Setter Property="Background" Value="{StaticResource AppPrimaryActionBrush}" />
+                <Setter Property="Foreground" Value="{StaticResource AppPrimaryActionTextBrush}" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+            </Style>
         </ResourceDictionary>
     </Application.Resources>
 </Application>
