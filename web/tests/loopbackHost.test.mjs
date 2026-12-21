@@ -36,10 +36,17 @@ test("startServer rejects a non-loopback HOST", async () => {
   );
 });
 
-// Some sandboxes/CI runners have no IPv6 loopback (EAFNOSUPPORT); skip ::1 there.
-const ipv6Available = await new Promise((resolve) => {
+// Skip ::1 only when the OS reports that IPv6 loopback is unavailable.
+const ipv6Available = await new Promise((resolve, reject) => {
   const probe = net.createServer();
-  probe.once("error", () => resolve(false));
+  probe.once("error", (error) => {
+    const unavailableCodes = ["EAFNOSUPPORT", "EADDRNOTAVAIL", "ENETUNREACH", "EPROTONOSUPPORT"];
+    if (unavailableCodes.includes(error.code)) {
+      resolve(false);
+      return;
+    }
+    reject(error);
+  });
   probe.listen(0, "::1", () => probe.close(() => resolve(true)));
 });
 
