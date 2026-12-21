@@ -20,7 +20,6 @@ function App() {
   const restoreActiveJobs = useDownloadStore((state) => state.restoreActiveJobs);
   const queue = useDownloadStore((state) => state.queue);
   const probeInfo = useDownloadStore((state) => state.probeInfo);
-  const selectedMode = useDownloadStore((state) => state.selectedMode);
   const engineStatus = useDownloadStore((state) => state.engineStatus);
   const wsConnected = useDownloadStore((state) => state.wsConnected);
   const cookieState = useDownloadStore((state) => state.cookieState);
@@ -189,9 +188,6 @@ function App() {
                   {totalQueued > 0 && (
                     <span className="tag tag-downloading">{totalQueued} in queue</span>
                   )}
-                  <span className={`tag ${selectedMode === "audio" ? "tag-audio" : "tag-video"}`}>
-                    {selectedMode === "audio" ? "Audio" : "Video"}
-                  </span>
                   {window.ytdlDesktop && (
                     <button
                       type="button"

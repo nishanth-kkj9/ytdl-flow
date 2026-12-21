@@ -1,8 +1,10 @@
 import { useState } from "react";
+import { ClipboardPaste, Scissors } from "lucide-react";
 import { useDownloadStore } from "../stores/downloadStore";
 import { ModeToggle } from "./ModeToggle";
 import { FormatQualitySelects } from "./FormatQualitySelects";
 import { YOUTUBE_REGEX, extractVideoId } from "../lib/urlRegex";
+import { checkTrim } from "../lib/timestamp";
 
 const audioFormats = [
   { value: "mp3", label: "MP3" },
@@ -36,6 +38,10 @@ const videoQualities = [
 export function UrlInput() {
   const [url, setUrl] = useState("");
   const [adding, setAdding] = useState(false);
+  const [trimOpen, setTrimOpen] = useState(false);
+  const [trimStart, setTrimStart] = useState("");
+  const [trimEnd, setTrimEnd] = useState("");
+  const addToast = useDownloadStore((state) => state.addToast);
   // F-11: the probe REST ack returns instantly while the real result arrives
   // over WS seconds later — a local boolean stopped the spinner at the ack.
   // Bind it to the store flag that tracks the actual probe lifecycle instead.
@@ -49,7 +55,6 @@ export function UrlInput() {
   const setSelectedMode = useDownloadStore((state) => state.setSelectedMode);
   const setSelectedFormat = useDownloadStore((state) => state.setSelectedFormat);
   const setSelectedQuality = useDownloadStore((state) => state.setSelectedQuality);
-  const queue = useDownloadStore((state) => state.queue);
   const probeUrl = useDownloadStore((state) => state.probeUrl);
   const enqueueDownload = useDownloadStore((state) => state.enqueueDownload);
   const setProbeInfo = useDownloadStore((state) => state.setProbeInfo);
@@ -58,8 +63,27 @@ export function UrlInput() {
   const isAudio = selectedMode === "audio";
   const formats = isAudio ? audioFormats : videoFormats;
   const qualities = isAudio ? audioQualities : videoQualities;
-  const activeCount = queue.filter((i) => i.status === "downloading").length;
-  const queuedCount = queue.filter((i) => i.status === "queued").length;
+  const probeMatchesUrl =
+    probeInfo != null &&
+    extractVideoId(probeInfo.url) !== null &&
+    extractVideoId(probeInfo.url) === extractVideoId(url.trim());
+  const trimCheck = checkTrim(
+    trimStart,
+    trimEnd,
+    probeMatchesUrl ? probeInfo?.duration : undefined,
+  );
+  const trimError = trimCheck.kind === "error" ? trimCheck.message : null;
+  const looksLikePlaylist = /[?&]list=|\/playlist\?/i.test(url);
+
+  const handlePaste = async () => {
+    try {
+      const text = (await navigator.clipboard.readText()).trim();
+      if (text) setUrl(text);
+      else addToast("Clipboard is empty.", "info");
+    } catch {
+      addToast("Could not read the clipboard — paste with Ctrl+V instead.", "warning");
+    }
+  };
 
   const handleProbe = async () => {
     if (!isValid || probing) return;
@@ -67,7 +91,7 @@ export function UrlInput() {
   };
 
   const handleAdd = async () => {
-    if (!isValid || adding) return;
+    if (!isValid || adding || trimCheck.kind === "error") return;
     // Only attach probe metadata when it belongs to the URL being added.
     // If the user probed URL A and then edited the input to URL B, attaching
     // A's title/thumbnail/uploader to B would corrupt the download's metadata
@@ -91,8 +115,18 @@ export function UrlInput() {
       : undefined;
     setAdding(true);
     try {
-      await enqueueDownload(url.trim(), selectedFormat, selectedQuality, selectedMode, meta);
+      await enqueueDownload(
+        url.trim(),
+        selectedFormat,
+        selectedQuality,
+        selectedMode,
+        meta,
+        trimCheck.kind === "ok" ? trimCheck.window : undefined,
+      );
       setUrl("");
+      setTrimStart("");
+      setTrimEnd("");
+      setTrimOpen(false);
       setProbeInfo(null);
     } finally {
       setAdding(false);
@@ -137,9 +171,21 @@ export function UrlInput() {
               onKeyDown={handleKeyDown}
               placeholder="Paste YouTube URL..."
               aria-invalid={!isValid && url.length > 0}
-              aria-describedby="url-status"
+              aria-describedby={url && !isValid ? "url-status url-hint" : "url-status"}
               className="min-w-0 flex-1 bg-transparent text-sm text-text outline-none placeholder:text-text-muted"
             />
+            {!url && (
+              <button
+                type="button"
+                aria-label="Paste from clipboard"
+                title="Paste from clipboard"
+                onClick={() => void handlePaste()}
+                className="flex h-6 items-center gap-1 rounded-md px-1.5 text-[11px] font-medium text-text-muted hover:bg-raised hover:text-text-secondary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent-video/60"
+              >
+                <ClipboardPaste className="h-3.5 w-3.5" aria-hidden="true" />
+                Paste
+              </button>
+            )}
             {url && (
               <button
                 type="button"
@@ -176,7 +222,7 @@ export function UrlInput() {
 
           <button
             type="button"
-            disabled={!isValid || adding}
+            disabled={!isValid || adding || trimCheck.kind === "error"}
             onClick={handleAdd}
             aria-busy={adding}
             className={`btn shrink-0 ${isAudio ? "btn-audio" : "btn-video"} ${adding ? "opacity-60" : ""}`}
@@ -196,6 +242,14 @@ export function UrlInput() {
           </button>
         </div>
 
+        {url.trim() && !isValid && (
+          <p id="url-hint" className="mt-2 text-xs text-warning">
+            {looksLikePlaylist
+              ? "Playlist links aren't supported yet — paste a single video link."
+              : "That doesn't look like a YouTube video link (watch, shorts, live or youtu.be)."}
+          </p>
+        )}
+
         <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <ModeToggle selectedMode={selectedMode} onModeChange={setSelectedMode} />
           <FormatQualitySelects
@@ -206,6 +260,57 @@ export function UrlInput() {
             onFormatChange={setSelectedFormat}
             onQualityChange={setSelectedQuality}
           />
+        </div>
+
+        <div className="mt-3">
+          <button
+            type="button"
+            aria-expanded={trimOpen}
+            aria-controls="trim-fields"
+            onClick={() => setTrimOpen((o) => !o)}
+            className="flex items-center gap-1.5 text-xs font-medium text-text-muted transition hover:text-text-secondary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent-video/60"
+          >
+            <Scissors className="h-3.5 w-3.5" aria-hidden="true" />
+            {trimOpen ? "Hide clip trim" : "Trim to a clip (optional)"}
+            {!trimOpen && trimCheck.kind === "ok" && (
+              <span className="tag tag-video ml-1">trim on</span>
+            )}
+          </button>
+          {trimOpen && (
+            <div id="trim-fields" className="mt-2 flex flex-wrap items-end gap-3">
+              <label className="flex flex-col gap-1">
+                <span className="eyebrow">Start</span>
+                <input
+                  value={trimStart}
+                  onChange={(e) => setTrimStart(e.target.value)}
+                  placeholder="0:00"
+                  inputMode="numeric"
+                  aria-invalid={trimError !== null}
+                  aria-describedby="trim-help"
+                  className="input w-28 tabular-nums"
+                />
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className="eyebrow">End</span>
+                <input
+                  value={trimEnd}
+                  onChange={(e) => setTrimEnd(e.target.value)}
+                  placeholder="1:30"
+                  inputMode="numeric"
+                  aria-invalid={trimError !== null}
+                  aria-describedby="trim-help"
+                  className="input w-28 tabular-nums"
+                />
+              </label>
+              <p
+                id="trim-help"
+                role={trimError ? "alert" : undefined}
+                className={`pb-2 text-xs ${trimError ? "text-error" : "text-text-muted"}`}
+              >
+                {trimError ?? "Seconds, MM:SS or HH:MM:SS. Leave both empty for the full video."}
+              </p>
+            </div>
+          )}
         </div>
 
         <div
@@ -219,15 +324,8 @@ export function UrlInput() {
             </svg>
             <span>{statusMessage || (probing ? "Probing URL..." : "Paste a link to probe")}</span>
           </div>
-          <span className="text-[10px] font-medium tracking-wider text-text-muted uppercase">ytdl flow</span>
+          <span className="hidden text-[10px] font-medium tracking-wider text-text-muted uppercase sm:inline">Enter · probe &nbsp; Ctrl+Enter · add</span>
         </div>
-
-        {queue.length > 0 && (
-          <div className="mt-3 flex items-center justify-between rounded-xl border border-border/60 bg-bg/50 px-4 py-2.5 text-xs">
-            <span className="text-text-muted">{queuedCount > 0 || activeCount > 0 ? `${queuedCount > 0 ? `${queuedCount} queued` : ""}${queuedCount > 0 && activeCount > 0 ? " · " : ""}${activeCount > 0 ? `${activeCount} downloading` : ""}` : `${queue.length} pending`}</span>
-            <span className="text-text-muted tabular-nums">{queue.length} in queue</span>
-          </div>
-        )}
 
         {probeError && (
           <div role="alert" className="mt-3 rounded-xl border border-error/30 bg-error/10 px-4 py-3">

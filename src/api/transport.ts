@@ -210,6 +210,10 @@ export async function invoke<T = any>(command: string, args?: Record<string, any
         thumbnail: args?.thumbnail,
         duration: args?.duration,
         webpage_url: args?.webpage_url,
+        // Only sent when set: absence must mean "no trim" to the server.
+        ...(args?.trim_start != null && args?.trim_end != null
+          ? { trim_start: args.trim_start, trim_end: args.trim_end }
+          : {}),
       });
     case "cancel_download":
       return webFetch(`${base}/api/download/cancel`, "POST", { id: args?.id });

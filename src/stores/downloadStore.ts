@@ -1,5 +1,7 @@
 import { invoke } from "../api/transport";
 import { create } from "zustand";
+import { loadPrefs, savePrefs } from "../lib/prefs";
+import type { TrimWindow } from "../lib/timestamp";
 import { DownloadItem, HistoryItem, Metadata, MetadataResult, ProbeInfo, Toast, ToastType } from "../types";
 
 // Generate a unique ID. crypto.randomUUID() only exists in secure contexts —
@@ -116,7 +118,7 @@ interface DownloadState {
   toasts: Toast[];
   /** Monotonic counter backing LogEntry._seq (stable React keys). */
   _logSeq: number;
-  enqueueDownload: (url: string, format: string, quality: string, type: "audio" | "video", meta?: Metadata) => Promise<void>;
+  enqueueDownload: (url: string, format: string, quality: string, type: "audio" | "video", meta?: Metadata, trim?: TrimWindow) => Promise<void>;
   startDownload: (id: string, meta?: Metadata) => Promise<void>;
   cancelDownload: (id: string) => Promise<void>;
   retryDownload: (id: string) => Promise<void>;
@@ -167,9 +169,9 @@ export const useDownloadStore = create<DownloadState>((set, get) => ({
   engineStatus: "starting",
   cookieState: null,
   botBreaker: null,
-  selectedMode: "audio",
-  selectedFormat: "mp3",
-  selectedQuality: "high",
+  selectedMode: loadPrefs().mode,
+  selectedFormat: loadPrefs().format,
+  selectedQuality: loadPrefs().quality,
   statusMessage: "",
   logs: [],
   wsConnected: false,
@@ -179,7 +181,7 @@ export const useDownloadStore = create<DownloadState>((set, get) => ({
   // even after the log list is trimmed by the 50-entry cap).
   _logSeq: 0,
 
-  enqueueDownload: async (url, format, quality, type, meta) => {
+  enqueueDownload: async (url, format, quality, type, meta, trim) => {
     set({ statusMessage: "Queuing download..." });
     try {
       const id = generateId();
@@ -200,6 +202,7 @@ export const useDownloadStore = create<DownloadState>((set, get) => ({
             type,
             thumbnail: meta?.thumbnail,
             metadata: meta,
+            trim,
           },
         ],
       }));
@@ -232,6 +235,8 @@ export const useDownloadStore = create<DownloadState>((set, get) => ({
         thumbnail: meta?.thumbnail || null,
         duration: meta?.duration ?? null,
         webpage_url: meta?.webpage_url || null,
+        trim_start: item.trim?.start ?? null,
+        trim_end: item.trim?.end ?? null,
       });
       // P1-13: after `await invoke(...)` resolves, the user may already have
       // hit Cancel (status flipped to "cancelled" while the request was in
@@ -379,13 +384,25 @@ export const useDownloadStore = create<DownloadState>((set, get) => ({
     }, 75_000);
   },
 
-  setSelectedMode: (mode) => set({
-    selectedMode: mode,
-    selectedFormat: mode === "audio" ? "mp3" : "mp4",
-    selectedQuality: mode === "audio" ? "high" : "best",
-  }),
-  setSelectedFormat: (format) => set({ selectedFormat: format }),
-  setSelectedQuality: (quality) => set({ selectedQuality: quality }),
+  setSelectedMode: (mode) => {
+    const next = {
+      selectedMode: mode,
+      selectedFormat: mode === "audio" ? "mp3" : "mp4",
+      selectedQuality: mode === "audio" ? "high" : "best",
+    };
+    set(next);
+    savePrefs({ mode, format: next.selectedFormat, quality: next.selectedQuality });
+  },
+  setSelectedFormat: (format) => {
+    set({ selectedFormat: format });
+    const st = get();
+    savePrefs({ mode: st.selectedMode, format, quality: st.selectedQuality });
+  },
+  setSelectedQuality: (quality) => {
+    set({ selectedQuality: quality });
+    const st = get();
+    savePrefs({ mode: st.selectedMode, format: st.selectedFormat, quality });
+  },
   setProbeInfo: (info) => set({ probeInfo: info, probeError: null }),
   setEngineStatus: (engineStatus) => set({ engineStatus }),
   setCookieState: (cookieState) => set({ cookieState }),

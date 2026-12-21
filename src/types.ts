@@ -60,6 +60,8 @@ export interface DownloadItem {
   /** Snapshot of probe metadata captured at enqueue time. Used by retryDownload
    *  so it never attaches stale global probeInfo to a retried item. */
   metadata?: Metadata;
+  /** Optional clip window (seconds) sent as trim_start/trim_end. */
+  trim?: { start: number; end: number };
 }
 
 export interface MetadataResult {
