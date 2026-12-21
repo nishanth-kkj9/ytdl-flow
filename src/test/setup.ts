@@ -1,4 +1,4 @@
-import "@testing-library/jest-dom";
+import "@testing-library/jest-dom/vitest";
 
 // jsdom does not implement matchMedia, used for media-query CSS hooks.
 if (!window.matchMedia) {
