@@ -68,7 +68,7 @@ def test_which_applies_pathex_on_windows(tmp_path, monkeypatch):
     target.write_bytes(b"")
     os.chmod(target, 0o755)
     monkeypatch.setattr(eng.os, "name", "nt")
-    monkeypatch.setenv("PATHEXT", f".EXE{os.pathsep}.BAT")
+    monkeypatch.setenv("PATHEXT", f".exe{os.pathsep}.bat")
     monkeypatch.setenv("PATH", str(bin_dir))
 
     found = eng._which("ffmpeg")
