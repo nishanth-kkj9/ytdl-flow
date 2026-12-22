@@ -234,7 +234,7 @@ public sealed partial class DownloadItem : ObservableObject
         Status = DownloadStatus.Retrying;
     }
 
-    public bool ApplyResult(string? title, string? path)
+    public bool ApplyResult(string? title, string? path, long? fileSize = null)
     {
         if (Status == DownloadStatus.Cancelled)
         {
@@ -249,12 +249,19 @@ public sealed partial class DownloadItem : ObservableObject
 
         AttachResultDetails(title, path);
         ErrorMessage = null;
-        Status = DownloadStatus.Completed;
-        if (TotalBytes > 0)
+        if (fileSize is > 0)
+        {
+            TotalBytes = fileSize.Value;
+            DownloadedBytes = fileSize.Value;
+        }
+        else if (TotalBytes > 0)
         {
             DownloadedBytes = TotalBytes;
-            OnPropertyChanged(nameof(ProgressPercent));
         }
+
+        Status = DownloadStatus.Completed;
+        OnPropertyChanged(nameof(ProgressPercent));
+        OnPropertyChanged(nameof(ProgressSummary));
 
         return true;
     }

@@ -28,6 +28,19 @@ public sealed class DisplayTextTests
     }
 
     [Fact]
+    public void CompletedJobUsesFinalFileSizeFromResult()
+    {
+        var item = new DownloadItem("1", "https://youtu.be/jNQXAC9IVRw", "video", "mp4", "720p");
+        item.ApplyProgress(246 * 1024, 246 * 1024, 1024, null);
+
+        item.ApplyResult("Me at the zoo", @"C:\downloads\Me at the zoo.mp4", 494223);
+
+        Assert.Equal(494223, item.TotalBytes);
+        Assert.Equal(494223, item.DownloadedBytes);
+        Assert.Equal("482.64 KB", item.ProgressSummary);
+    }
+
+    [Fact]
     public void HistorySummaryUsesReadableSizeAndDuration()
     {
         var record = new DownloadHistoryRecord

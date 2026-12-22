@@ -158,7 +158,7 @@ public partial class MainViewModel : ObservableObject
     /// <summary>Removes finished entries from this session's queue. Files and history are kept.</summary>
     public void ClearFinishedDownloads()
     {
-        foreach (var item in _downloadQueue.Where(item => !item.IsActive).ToList())
+        foreach (var item in _downloadQueue.Where(item => item.Status is DownloadStatus.Completed or DownloadStatus.Cancelled).ToList())
         {
             _downloadQueue.Remove(item);
         }
@@ -1189,7 +1189,8 @@ public partial class MainViewModel : ObservableObject
                         {
                             completedItem.ApplyResult(
                                 ReadString(message.Payload, "title"),
-                                ReadString(message.Payload, "filepath"));
+                                ReadString(message.Payload, "filepath"),
+                                ReadLong(message.Payload, "file_size"));
                             _ = RefreshHistoryAfterResultAsync();
                         }
                         else
