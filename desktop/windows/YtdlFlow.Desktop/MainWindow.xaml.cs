@@ -40,7 +40,7 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        var background = Windows.UI.Color.FromArgb(255, 0x08, 0x08, 0x0D);
+        var background = Windows.UI.Color.FromArgb(255, 0x05, 0x07, 0x0D);
         var raised = Windows.UI.Color.FromArgb(255, 0x1A, 0x1A, 0x24);
         var text = Windows.UI.Color.FromArgb(255, 0xE2, 0xE8, 0xF0);
         var muted = Windows.UI.Color.FromArgb(255, 0xA6, 0xB5, 0xCC);

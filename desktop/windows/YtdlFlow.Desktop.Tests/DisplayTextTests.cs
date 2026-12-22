@@ -40,4 +40,20 @@ public sealed class DisplayTextTests
 
         Assert.Equal("Video · MP4 · 10 MB · 3:41", record.SummaryDisplay);
     }
+
+    [Theory]
+    [InlineData("https://www.youtube.com/watch?v=jNQXAC9IVRw", true)]
+    [InlineData("https://youtube.com/watch?list=PL1&v=jNQXAC9IVRw&t=4", true)]
+    [InlineData("https://youtu.be/jNQXAC9IVRw?si=abc", true)]
+    [InlineData("https://www.youtube.com/shorts/jNQXAC9IVRw", true)]
+    [InlineData("https://example.com/watch?v=jNQXAC9IVRw", false)]
+    [InlineData("https://youtube.com.example.com/watch?v=jNQXAC9IVRw", false)]
+    [InlineData("https://www.youtube.com/watch?v=short", false)]
+    [InlineData(null, false)]
+    public void HistoryThumbnailOnlyComesFromAYouTubeVideoAddress(string? url, bool expected)
+    {
+        var uri = new DownloadHistoryRecord { Url = url }.ThumbnailUri;
+
+        Assert.Equal(expected ? "https://i.ytimg.com/vi/jNQXAC9IVRw/mqdefault.jpg" : null, uri?.AbsoluteUri);
+    }
 }

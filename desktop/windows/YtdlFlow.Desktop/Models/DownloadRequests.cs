@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 
 namespace YtdlFlow.Desktop.Models;
 
@@ -115,6 +116,38 @@ public sealed class DownloadHistoryRecord
             : DownloadedAt ?? string.Empty;
 
     public bool CanOpenFile => !string.IsNullOrWhiteSpace(FilePath);
+
+    /// <summary>
+    /// Built from the video address, because records saved by the server carry no
+    /// thumbnail. Only YouTube's image host is ever requested.
+    /// </summary>
+    [JsonIgnore]
+    public Uri? ThumbnailUri => VideoId(Url) is { } id
+        ? new Uri($"https://i.ytimg.com/vi/{id}/mqdefault.jpg")
+        : null;
+
+    private static string? VideoId(string? value)
+    {
+        if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) ||
+            (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp))
+        {
+            return null;
+        }
+
+        var host = uri.Host;
+        string? id = null;
+        if (host == "youtu.be")
+        {
+            id = uri.AbsolutePath.Trim('/');
+        }
+        else if (host == "youtube.com" || host.EndsWith(".youtube.com", StringComparison.Ordinal))
+        {
+            var match = Regex.Match(uri.PathAndQuery, @"^(?:/watch\?(?:[^#]*&)?v=|/shorts/|/live/|/embed/)([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])");
+            id = match.Success ? match.Groups[1].Value : null;
+        }
+
+        return id is not null && Regex.IsMatch(id, "^[A-Za-z0-9_-]{11}$") ? id : null;
+    }
 
     [JsonIgnore]
     public string SummaryDisplay =>

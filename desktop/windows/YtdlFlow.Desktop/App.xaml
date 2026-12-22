@@ -9,13 +9,27 @@
             <ResourceDictionary.MergedDictionaries>
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
             </ResourceDictionary.MergedDictionaries>
-            <SolidColorBrush x:Key="AppBackgroundBrush" Color="#08080D" />
-            <SolidColorBrush x:Key="AppSurfaceBrush" Color="#111118" />
-            <SolidColorBrush x:Key="AppRaisedBrush" Color="#1A1A24" />
+            <!-- Control colours from the approved mockup. Dark only, so High Contrast keeps system colours. -->
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Default">
+                    <SolidColorBrush x:Key="NavigationViewTopPaneBackground" Color="#000000" />
+                    <SolidColorBrush x:Key="NavigationViewContentBackground" Color="#05070D" />
+                    <SolidColorBrush x:Key="NavigationViewContentGridBorderBrush" Color="Transparent" />
+                    <SolidColorBrush x:Key="NavigationViewSelectionIndicatorForeground" Color="#FF5A36" />
+                    <SolidColorBrush x:Key="TextControlBackground" Color="#292E3B" />
+                    <SolidColorBrush x:Key="ComboBoxBackground" Color="#292E3B" />
+                    <SolidColorBrush x:Key="ExpanderHeaderBackground" Color="#292E3B" />
+                    <SolidColorBrush x:Key="ButtonBackground" Color="#292E3B" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+            <SolidColorBrush x:Key="AppBackgroundBrush" Color="#05070D" />
+            <SolidColorBrush x:Key="AppSurfaceBrush" Color="#121620" />
+            <SolidColorBrush x:Key="AppRaisedBrush" Color="#212836" />
             <SolidColorBrush x:Key="AppTextBrush" Color="#E2E8F0" />
-            <SolidColorBrush x:Key="AppSecondaryTextBrush" Color="#A6B5CC" />
-            <SolidColorBrush x:Key="AppPrimaryActionBrush" Color="#E2E8F0" />
+            <SolidColorBrush x:Key="AppSecondaryTextBrush" Color="#A9B6C8" />
+            <SolidColorBrush x:Key="AppPrimaryActionBrush" Color="#E6F1FF" />
             <SolidColorBrush x:Key="AppPrimaryActionTextBrush" Color="#08080D" />
+            <SolidColorBrush x:Key="AppHistoryCardBrush" Color="#0D121D" />
             <SolidColorBrush x:Key="AppSuccessBrush" Color="#4ADE80" />
             <SolidColorBrush x:Key="AppErrorBrush" Color="#F87171" />
             <SolidColorBrush x:Key="AppProgressBrush" Color="#FBBF24" />

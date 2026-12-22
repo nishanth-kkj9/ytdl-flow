@@ -33,11 +33,11 @@
 
         <NavigationView.Content>
             <Grid Padding="28,22" Background="{StaticResource AppBackgroundBrush}">
-                <Grid MaxWidth="1200" Visibility="{x:Bind ViewModel.DownloadPageVisibility, Mode=OneWay}">
+                <Grid MaxWidth="1500" Visibility="{x:Bind ViewModel.DownloadPageVisibility, Mode=OneWay}">
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
                         <StackPanel Spacing="18">
                             <StackPanel Spacing="5">
-                                <TextBlock Text="Download media" FontSize="26" FontWeight="SemiBold" />
+                                <TextBlock Text="Download media" FontSize="30" FontWeight="Bold" />
                                 <TextBlock
                                     Text="Preview a YouTube video, choose an output, and add it to your queue."
                                     Foreground="{StaticResource AppSecondaryTextBrush}"
@@ -49,15 +49,10 @@
                                     AutomationProperties.LiveSetting="Assertive" />
                             </StackPanel>
 
-                            <Grid ColumnSpacing="18">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="2*" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0" Spacing="16">
+                            <StackPanel Spacing="16">
                             <Border
                                 Padding="20"
-                                CornerRadius="12"
+                                CornerRadius="14"
                                 Background="{StaticResource AppSurfaceBrush}">
                                 <StackPanel Spacing="14">
                                     <TextBox
@@ -90,7 +85,7 @@
 
                             <Border
                                 Padding="20"
-                                CornerRadius="12"
+                                CornerRadius="14"
                                 Background="{StaticResource AppSurfaceBrush}">
                                 <StackPanel Spacing="16">
                                     <TextBlock Text="Output settings" FontSize="18" FontWeight="SemiBold" />
@@ -176,17 +171,17 @@
                                         Padding="22,0" />
                                 </StackPanel>
                             </Border>
-                                </StackPanel>
 
-                                <StackPanel Grid.Column="1" Spacing="16">
                                 <Border
                                     Padding="20"
-                                    CornerRadius="12"
+                                    CornerRadius="14"
                                     Background="{StaticResource AppSurfaceBrush}">
                                     <StackPanel Spacing="14">
                                         <Border
-                                            Height="140"
-                                            CornerRadius="8"
+                                            Width="400"
+                                            Height="200"
+                                            HorizontalAlignment="Left"
+                                            CornerRadius="10"
                                             Background="{StaticResource AppRaisedBrush}">
                                             <Grid>
                                                 <Image
@@ -196,6 +191,7 @@
                                                     AutomationProperties.Name="Video thumbnail" />
                                                 <TextBlock
                                                     Text="Media preview"
+                                                    FontSize="28"
                                                     HorizontalAlignment="Center"
                                                     VerticalAlignment="Center"
                                                     Foreground="{StaticResource AppSecondaryTextBrush}"
@@ -222,7 +218,7 @@
                                 </Border>
                                 <Border
                                     Padding="20"
-                                    CornerRadius="12"
+                                    CornerRadius="14"
                                     Background="{StaticResource AppSurfaceBrush}">
                                     <StackPanel Spacing="8">
                                         <TextBlock Text="Save location" FontSize="17" FontWeight="SemiBold" />
@@ -239,15 +235,13 @@
                                         <TextBlock Text="{x:Bind ViewModel.WebSocketStatus, Mode=OneWay}" FontSize="12" Foreground="{StaticResource AppSecondaryTextBrush}" TextWrapping="Wrap" />
                                     </StackPanel>
                                 </Border>
-                                </StackPanel>
-                            </Grid>
-
+                            </StackPanel>
                         </StackPanel>
                     </ScrollViewer>
                 </Grid>
 
                 <Grid
-                    MaxWidth="1200"
+                    MaxWidth="1500"
                     RowSpacing="16"
                     Visibility="{x:Bind ViewModel.QueuePageVisibility, Mode=OneWay}">
                     <Grid.RowDefinitions>
@@ -255,7 +249,7 @@
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
                     <StackPanel Grid.Row="0" Spacing="5">
-                        <TextBlock Text="Queue" FontSize="26" FontWeight="SemiBold" />
+                        <TextBlock Text="Queue" FontSize="30" FontWeight="Bold" />
                         <TextBlock
                             Text="Active downloads and recent results. Active jobs reconnect automatically."
                             Foreground="{StaticResource AppSecondaryTextBrush}"
@@ -290,7 +284,7 @@
                                     <Border
                                         Margin="0,0,0,10"
                                         Padding="18"
-                                        CornerRadius="12"
+                                        CornerRadius="14"
                                         Background="{StaticResource AppSurfaceBrush}">
                                         <Grid RowSpacing="12">
                                             <Grid.RowDefinitions>
@@ -352,7 +346,7 @@
                         <Border
                             Padding="24"
                             VerticalAlignment="Top"
-                            CornerRadius="12"
+                            CornerRadius="14"
                             Background="{StaticResource AppSurfaceBrush}"
                             Visibility="{x:Bind ViewModel.QueueEmptyVisibility, Mode=OneWay}">
                             <StackPanel Spacing="6">
@@ -372,7 +366,7 @@
                 </Grid>
 
                 <Grid
-                    MaxWidth="1200"
+                    MaxWidth="1500"
                     RowSpacing="16"
                     Visibility="{x:Bind ViewModel.HistoryPageVisibility, Mode=OneWay}">
                     <Grid.RowDefinitions>
@@ -385,7 +379,7 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <StackPanel Spacing="5">
-                            <TextBlock Text="History" FontSize="26" FontWeight="SemiBold" />
+                            <TextBlock Text="History" FontSize="30" FontWeight="Bold" />
                             <TextBlock
                                 Text="{x:Bind ViewModel.HistoryStatusMessage, Mode=OneWay}"
                                 Foreground="{StaticResource AppSecondaryTextBrush}" />
@@ -424,16 +418,36 @@
                             <ListView.ItemTemplate>
                                 <DataTemplate x:DataType="models:DownloadHistoryRecord">
                                     <Border
-                                        Margin="0,0,0,10"
-                                        Padding="18"
-                                        CornerRadius="12"
-                                        Background="{StaticResource AppSurfaceBrush}">
-                                        <Grid RowSpacing="10">
+                                        Margin="0,0,0,14"
+                                        Padding="24"
+                                        CornerRadius="14"
+                                        Background="{StaticResource AppHistoryCardBrush}">
+                                        <Grid ColumnSpacing="20" RowSpacing="10">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
                                             <Grid.RowDefinitions>
                                                 <RowDefinition Height="Auto" />
                                                 <RowDefinition Height="Auto" />
                                             </Grid.RowDefinitions>
-                                            <StackPanel Grid.Row="0" Spacing="6">
+                                            <Border
+                                                Grid.RowSpan="2"
+                                                Width="224"
+                                                Height="126"
+                                                VerticalAlignment="Top"
+                                                CornerRadius="8"
+                                                Background="{StaticResource AppRaisedBrush}">
+                                                <Grid>
+                                                    <SymbolIcon Symbol="Video" Foreground="{StaticResource AppSecondaryTextBrush}" />
+                                                    <Image Stretch="UniformToFill" AutomationProperties.AccessibilityView="Raw">
+                                                        <Image.Source>
+                                                            <BitmapImage UriSource="{x:Bind ThumbnailUri, Mode=OneTime}" DecodePixelWidth="448" />
+                                                        </Image.Source>
+                                                    </Image>
+                                                </Grid>
+                                            </Border>
+                                            <StackPanel Grid.Column="1" Spacing="8">
                                                 <TextBlock Text="{x:Bind Title, Mode=OneTime}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" />
                                                 <TextBlock Text="{x:Bind SummaryDisplay, Mode=OneTime}" />
                                                 <TextBlock
@@ -449,11 +463,13 @@
                                             </StackPanel>
                                             <StackPanel
                                                 Grid.Row="1"
+                                                Grid.Column="1"
                                                 Orientation="Horizontal"
                                                 HorizontalAlignment="Right"
-                                                Spacing="8">
+                                                Spacing="12">
                                                 <Button
                                                     Content="Open file"
+                                                    MinWidth="108"
                                                     IsEnabled="{x:Bind CanOpenFile, Mode=OneTime}"
                                                     Click="OpenDownloadButton_Click" />
                                                 <Button
@@ -469,7 +485,7 @@
                         <Border
                             Padding="24"
                             VerticalAlignment="Top"
-                            CornerRadius="12"
+                            CornerRadius="14"
                             Background="{StaticResource AppSurfaceBrush}"
                             Visibility="{x:Bind ViewModel.HistoryEmptyVisibility, Mode=OneWay}">
                             <StackPanel Spacing="6">
