@@ -33,7 +33,7 @@
 
         <NavigationView.Content>
             <Grid Padding="28,22" Background="{StaticResource AppBackgroundBrush}">
-                <Grid Visibility="{x:Bind ViewModel.DownloadPageVisibility, Mode=OneWay}">
+                <Grid MaxWidth="1200" Visibility="{x:Bind ViewModel.DownloadPageVisibility, Mode=OneWay}">
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
                         <StackPanel Spacing="18">
                             <StackPanel Spacing="5">
@@ -42,6 +42,11 @@
                                     Text="Preview a YouTube video, choose an output, and add it to your queue."
                                     Foreground="{StaticResource AppSecondaryTextBrush}"
                                     TextWrapping="Wrap" />
+                                <TextBlock
+                                    Text="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
+                                    Foreground="{StaticResource AppErrorBrush}"
+                                    TextWrapping="WrapWholeWords"
+                                    AutomationProperties.LiveSetting="Assertive" />
                             </StackPanel>
 
                             <Grid ColumnSpacing="18">
@@ -60,11 +65,11 @@
                                         PlaceholderText="https://www.youtube.com/watch?v=..."
                                         AutomationProperties.Name="YouTube URL"
                                         Text="{x:Bind ViewModel.Url, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                        FontSize="15" />
+                                        FontSize="15"
+                                        KeyDown="UrlTextBox_KeyDown" />
                                     <Grid ColumnSpacing="10">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
                                         <TextBlock
@@ -78,12 +83,6 @@
                                             Content="Get details"
                                             Click="ProbeButton_Click"
                                             IsEnabled="{x:Bind ViewModel.ProbeEnabled, Mode=OneWay}"
-                                            Padding="18,0" />
-                                        <Button
-                                            Grid.Column="2"
-                                            Content="Download folder"
-                                            Click="ChooseFolderButton_Click"
-                                            IsEnabled="{x:Bind ViewModel.FolderPickerEnabled, Mode=OneWay}"
                                             Padding="18,0" />
                                     </Grid>
                                 </StackPanel>
@@ -106,50 +105,67 @@
                                             Header="Mode"
                                             ItemsSource="{x:Bind ViewModel.ModeOptions}"
                                             SelectedItem="{x:Bind ViewModel.SelectedMode, Mode=TwoWay}"
-                                            HorizontalAlignment="Stretch" />
+                                            HorizontalAlignment="Stretch">
+                                            <ComboBox.ItemTemplate>
+                                                <DataTemplate x:DataType="x:String">
+                                                    <TextBlock Text="{Binding Converter={StaticResource OptionLabel}}" />
+                                                </DataTemplate>
+                                            </ComboBox.ItemTemplate>
+                                        </ComboBox>
                                         <ComboBox
                                             Grid.Column="1"
                                             Header="Format"
                                             ItemsSource="{x:Bind ViewModel.FormatOptions}"
                                             SelectedItem="{x:Bind ViewModel.SelectedFormat, Mode=TwoWay}"
-                                            HorizontalAlignment="Stretch" />
+                                            HorizontalAlignment="Stretch">
+                                            <ComboBox.ItemTemplate>
+                                                <DataTemplate x:DataType="x:String">
+                                                    <TextBlock Text="{Binding Converter={StaticResource OptionLabel}}" />
+                                                </DataTemplate>
+                                            </ComboBox.ItemTemplate>
+                                        </ComboBox>
                                         <ComboBox
                                             Grid.Column="2"
                                             Header="Quality"
                                             ItemsSource="{x:Bind ViewModel.QualityOptions}"
                                             SelectedItem="{x:Bind ViewModel.SelectedQuality, Mode=TwoWay}"
-                                            HorizontalAlignment="Stretch" />
+                                            HorizontalAlignment="Stretch">
+                                            <ComboBox.ItemTemplate>
+                                                <DataTemplate x:DataType="x:String">
+                                                    <TextBlock Text="{Binding Converter={StaticResource OptionLabel}}" />
+                                                </DataTemplate>
+                                            </ComboBox.ItemTemplate>
+                                        </ComboBox>
                                     </Grid>
 
-                                    <Grid ColumnSpacing="12">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="*" />
-                                        </Grid.ColumnDefinitions>
-                                        <StackPanel Grid.ColumnSpan="2" Spacing="4">
-                                            <TextBlock Text="Clip range (optional)" FontWeight="SemiBold" />
+                                    <Expander
+                                        Header="Trim to a clip (optional)"
+                                        IsExpanded="{x:Bind ViewModel.TrimExpanded, Mode=TwoWay}"
+                                        HorizontalAlignment="Stretch"
+                                        HorizontalContentAlignment="Stretch">
+                                        <StackPanel Spacing="12">
                                             <TextBlock
                                                 Text="Use seconds, MM:SS, or HH:MM:SS. Leave both fields empty for the full video."
                                                 Foreground="{StaticResource AppSecondaryTextBrush}"
                                                 TextWrapping="Wrap" />
+                                            <Grid ColumnSpacing="12">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBox
+                                                    Grid.Column="0"
+                                                    Header="Start"
+                                                    PlaceholderText="0:00"
+                                                    Text="{x:Bind ViewModel.TrimStartText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                                <TextBox
+                                                    Grid.Column="1"
+                                                    Header="End"
+                                                    PlaceholderText="1:30"
+                                                    Text="{x:Bind ViewModel.TrimEndText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                            </Grid>
                                         </StackPanel>
-                                    </Grid>
-                                    <Grid ColumnSpacing="12">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="*" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBox
-                                            Grid.Column="0"
-                                            Header="Start"
-                                            PlaceholderText="0, 01:30, or 00:01:30"
-                                            Text="{x:Bind ViewModel.TrimStartText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                                        <TextBox
-                                            Grid.Column="1"
-                                            Header="End"
-                                            PlaceholderText="90, 03:00, or 00:03:00"
-                                            Text="{x:Bind ViewModel.TrimEndText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                                    </Grid>
+                                    </Expander>
 
                                     <Button
                                         Content="Add to queue"
@@ -209,29 +225,29 @@
                                     CornerRadius="12"
                                     Background="{StaticResource AppSurfaceBrush}">
                                     <StackPanel Spacing="8">
-                                        <TextBlock Text="This device" FontSize="17" FontWeight="SemiBold" />
-                                        <TextBlock Text="{x:Bind ViewModel.BackendStatus, Mode=OneWay}" />
-                                        <TextBlock Text="{x:Bind ViewModel.EngineStatus, Mode=OneWay}" />
-                                        <TextBlock Text="{x:Bind ViewModel.WebSocketStatus, Mode=OneWay}" />
+                                        <TextBlock Text="Save location" FontSize="17" FontWeight="SemiBold" />
                                         <TextBlock
                                             Text="{x:Bind ViewModel.DownloadDirectory, Mode=OneWay}"
-                                            Foreground="{StaticResource AppSecondaryTextBrush}"
                                             TextWrapping="WrapWholeWords" />
+                                        <Button
+                                            Content="Change folder"
+                                            Click="ChooseFolderButton_Click"
+                                            IsEnabled="{x:Bind ViewModel.FolderPickerEnabled, Mode=OneWay}" />
+                                        <TextBlock Text="Status" FontWeight="SemiBold" Margin="0,8,0,0" />
+                                        <TextBlock Text="{x:Bind ViewModel.BackendStatus, Mode=OneWay}" FontSize="12" Foreground="{StaticResource AppSecondaryTextBrush}" TextWrapping="Wrap" />
+                                        <TextBlock Text="{x:Bind ViewModel.EngineStatus, Mode=OneWay}" FontSize="12" Foreground="{StaticResource AppSecondaryTextBrush}" TextWrapping="Wrap" />
+                                        <TextBlock Text="{x:Bind ViewModel.WebSocketStatus, Mode=OneWay}" FontSize="12" Foreground="{StaticResource AppSecondaryTextBrush}" TextWrapping="Wrap" />
                                     </StackPanel>
                                 </Border>
                                 </StackPanel>
                             </Grid>
 
-                            <TextBlock
-                                Text="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
-                                Foreground="{ThemeResource SystemFillColorCriticalBrush}"
-                                TextWrapping="WrapWholeWords"
-                                AutomationProperties.LiveSetting="Assertive" />
                         </StackPanel>
                     </ScrollViewer>
                 </Grid>
 
                 <Grid
+                    MaxWidth="1200"
                     RowSpacing="16"
                     Visibility="{x:Bind ViewModel.QueuePageVisibility, Mode=OneWay}">
                     <Grid.RowDefinitions>
@@ -244,6 +260,11 @@
                             Text="Active downloads and recent results. Active jobs reconnect automatically."
                             Foreground="{StaticResource AppSecondaryTextBrush}"
                             TextWrapping="Wrap" />
+                        <Button
+                            Content="Clear finished"
+                            HorizontalAlignment="Right"
+                            Visibility="{x:Bind ViewModel.QueueHasItemsVisibility, Mode=OneWay}"
+                            Click="ClearFinishedButton_Click" />
                         <TextBlock
                             Text="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
                             Foreground="{ThemeResource SystemFillColorCriticalBrush}"
@@ -257,6 +278,13 @@
                             Background="Transparent"
                             BorderThickness="0"
                             AutomationProperties.Name="Download queue">
+                            <ListView.ItemContainerStyle>
+                                <Style TargetType="ListViewItem">
+                                    <Setter Property="Padding" Value="0" />
+                                    <Setter Property="MinHeight" Value="0" />
+                                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                </Style>
+                            </ListView.ItemContainerStyle>
                             <ListView.ItemTemplate>
                                 <DataTemplate x:DataType="models:DownloadItem">
                                     <Border
@@ -271,26 +299,28 @@
                                             </Grid.RowDefinitions>
                                             <StackPanel Grid.Row="0" Spacing="7">
                                                 <TextBlock Text="{x:Bind Title, Mode=OneWay}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                                <TextBlock Text="{x:Bind JobDetails, Mode=OneWay}" FontSize="13" Foreground="{StaticResource AppSecondaryTextBrush}" />
+                                                <TextBlock Text="{x:Bind JobSummary, Mode=OneWay}" FontSize="13" Foreground="{StaticResource AppSecondaryTextBrush}" />
                                                 <TextBlock
                                                     Text="{x:Bind StatusLabel, Mode=OneWay}"
-                                                    Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                                    Foreground="{Binding Status, Converter={StaticResource StatusBrush}}" />
                                                 <ProgressBar
+                                                    Visibility="{x:Bind IsActive, Mode=OneWay}"
                                                     Minimum="0"
                                                     Maximum="100"
                                                     Value="{x:Bind ProgressPercent, Mode=OneWay}"
                                                     Height="6"
                                                     AutomationProperties.Name="Download progress" />
-                                                <TextBlock Text="{x:Bind ProgressDetails, Mode=OneWay}" FontSize="13" />
+                                                <TextBlock Text="{x:Bind ProgressSummary, Mode=OneWay}" FontSize="13" />
                                                 <TextBlock
                                                     Text="{x:Bind ErrorMessage, Mode=OneWay}"
                                                     Foreground="{ThemeResource SystemFillColorCriticalBrush}"
                                                     TextWrapping="WrapWholeWords" />
                                                 <TextBlock
                                                     Text="{x:Bind FilePath, Mode=OneWay}"
+                                                    ToolTipService.ToolTip="{x:Bind FilePath, Mode=OneWay}"
                                                     FontSize="13"
                                                     Foreground="{StaticResource AppSecondaryTextBrush}"
-                                                    TextWrapping="WrapWholeWords" />
+                                                    TextTrimming="CharacterEllipsis" />
                                             </StackPanel>
                                             <StackPanel
                                                 Grid.Row="1"
@@ -299,19 +329,19 @@
                                                 Spacing="8">
                                                 <Button
                                                     Content="Cancel"
-                                                    IsEnabled="{x:Bind CanCancel, Mode=OneWay}"
+                                                    Visibility="{x:Bind CanCancel, Mode=OneWay}"
                                                     Click="CancelDownloadButton_Click" />
                                                 <Button
                                                     Content="Retry"
-                                                    IsEnabled="{x:Bind CanRetry, Mode=OneWay}"
+                                                    Visibility="{x:Bind CanRetry, Mode=OneWay}"
                                                     Click="RetryDownloadButton_Click" />
                                                 <Button
                                                     Content="Open file"
-                                                    IsEnabled="{x:Bind CanOpenFile, Mode=OneWay}"
+                                                    Visibility="{x:Bind CanOpenFile, Mode=OneWay}"
                                                     Click="OpenDownloadButton_Click" />
                                                 <Button
                                                     Content="Show in folder"
-                                                    IsEnabled="{x:Bind CanOpenFile, Mode=OneWay}"
+                                                    Visibility="{x:Bind CanOpenFile, Mode=OneWay}"
                                                     Click="RevealDownloadButton_Click" />
                                             </StackPanel>
                                         </Grid>
@@ -342,6 +372,7 @@
                 </Grid>
 
                 <Grid
+                    MaxWidth="1200"
                     RowSpacing="16"
                     Visibility="{x:Bind ViewModel.HistoryPageVisibility, Mode=OneWay}">
                     <Grid.RowDefinitions>
@@ -383,6 +414,13 @@
                             Background="Transparent"
                             BorderThickness="0"
                             AutomationProperties.Name="Download history">
+                            <ListView.ItemContainerStyle>
+                                <Style TargetType="ListViewItem">
+                                    <Setter Property="Padding" Value="0" />
+                                    <Setter Property="MinHeight" Value="0" />
+                                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                </Style>
+                            </ListView.ItemContainerStyle>
                             <ListView.ItemTemplate>
                                 <DataTemplate x:DataType="models:DownloadHistoryRecord">
                                     <Border
@@ -397,16 +435,17 @@
                                             </Grid.RowDefinitions>
                                             <StackPanel Grid.Row="0" Spacing="6">
                                                 <TextBlock Text="{x:Bind Title, Mode=OneTime}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                                <TextBlock Text="{x:Bind Summary, Mode=OneTime}" />
+                                                <TextBlock Text="{x:Bind SummaryDisplay, Mode=OneTime}" />
                                                 <TextBlock
                                                     Text="{x:Bind DownloadedAtDisplay, Mode=OneTime}"
                                                     FontSize="13"
                                                     Foreground="{StaticResource AppSecondaryTextBrush}" />
                                                 <TextBlock
                                                     Text="{x:Bind FilePath, Mode=OneTime}"
+                                                    ToolTipService.ToolTip="{x:Bind FilePath, Mode=OneTime}"
                                                     FontSize="13"
                                                     Foreground="{StaticResource AppSecondaryTextBrush}"
-                                                    TextWrapping="WrapWholeWords" />
+                                                    TextTrimming="CharacterEllipsis" />
                                             </StackPanel>
                                             <StackPanel
                                                 Grid.Row="1"

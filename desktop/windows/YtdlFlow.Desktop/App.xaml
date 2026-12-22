@@ -2,6 +2,7 @@
     x:Class="YtdlFlow.Desktop.App"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:converters="using:YtdlFlow.Desktop.Converters"
     RequestedTheme="Dark">
     <Application.Resources>
         <ResourceDictionary>
@@ -15,6 +16,11 @@
             <SolidColorBrush x:Key="AppSecondaryTextBrush" Color="#A6B5CC" />
             <SolidColorBrush x:Key="AppPrimaryActionBrush" Color="#E2E8F0" />
             <SolidColorBrush x:Key="AppPrimaryActionTextBrush" Color="#08080D" />
+            <SolidColorBrush x:Key="AppSuccessBrush" Color="#4ADE80" />
+            <SolidColorBrush x:Key="AppErrorBrush" Color="#F87171" />
+            <SolidColorBrush x:Key="AppProgressBrush" Color="#FBBF24" />
+            <converters:OptionLabelConverter x:Key="OptionLabel" />
+            <converters:StatusBrushConverter x:Key="StatusBrush" />
             <Style x:Key="PrimaryActionButtonStyle" TargetType="Button">
                 <Setter Property="Background" Value="{StaticResource AppPrimaryActionBrush}" />
                 <Setter Property="Foreground" Value="{StaticResource AppPrimaryActionTextBrush}" />

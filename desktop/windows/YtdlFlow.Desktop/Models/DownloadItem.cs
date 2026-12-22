@@ -63,6 +63,9 @@ public sealed partial class DownloadItem : ObservableObject
 
     public string JobDetails => $"{Mode} | {Format} | {Quality}";
 
+    public string JobSummary =>
+        $"{OptionLabels.For(Mode)} · {OptionLabels.For(Format)} · {OptionLabels.For(Quality)}";
+
     public string? Uploader { get; }
 
     public string? ThumbnailUrl { get; }
@@ -115,6 +118,7 @@ public sealed partial class DownloadItem : ObservableObject
             OnPropertyChanged(nameof(CanCancel));
             OnPropertyChanged(nameof(CanRetry));
             OnPropertyChanged(nameof(IsActive));
+            OnPropertyChanged(nameof(ProgressSummary));
         }
     }
 
@@ -386,17 +390,66 @@ public sealed partial class DownloadItem : ObservableObject
     partial void OnFilePathChanged(string? value) =>
         OnPropertyChanged(nameof(CanOpenFile));
 
-    partial void OnDownloadedBytesChanged(long value) =>
-        OnPropertyChanged(nameof(ProgressDetails));
+    partial void OnDownloadedBytesChanged(long value) => NotifyProgressText();
 
-    partial void OnTotalBytesChanged(long value) =>
-        OnPropertyChanged(nameof(ProgressDetails));
+    partial void OnTotalBytesChanged(long value) => NotifyProgressText();
 
-    partial void OnSpeedBytesPerSecondChanged(double value) =>
+    partial void OnSpeedBytesPerSecondChanged(double value) => NotifyProgressText();
+
+    private void NotifyProgressText()
+    {
         OnPropertyChanged(nameof(ProgressDetails));
+        OnPropertyChanged(nameof(ProgressSummary));
+    }
 
     public string ProgressDetails =>
         $"{FormatBytes(DownloadedBytes)} / {FormatBytes(TotalBytes)} | {FormatSpeed(SpeedBytesPerSecond)}";
+
+    /// <summary>
+    /// What the queue card shows. Speed and time left only make sense while
+    /// bytes are moving, so finished jobs show their size and nothing else.
+    /// </summary>
+    public string ProgressSummary => Status switch
+    {
+        DownloadStatus.Completed => TotalBytes > 0 ? FormatBytes(TotalBytes) : string.Empty,
+        DownloadStatus.Failed or DownloadStatus.Cancelled => string.Empty,
+        DownloadStatus.Downloading => ActiveProgressText(),
+        _ => string.Empty,
+    };
+
+    private string ActiveProgressText()
+    {
+        if (DownloadedBytes <= 0)
+        {
+            return string.Empty;
+        }
+
+        var parts = new List<string>
+        {
+            TotalBytes > 0
+                ? $"{FormatBytes(DownloadedBytes)} of {FormatBytes(TotalBytes)}"
+                : FormatBytes(DownloadedBytes),
+        };
+        if (SpeedBytesPerSecond > 0 && double.IsFinite(SpeedBytesPerSecond))
+        {
+            parts.Add(FormatSpeed(SpeedBytesPerSecond));
+            var remaining = (TotalBytes - DownloadedBytes) / SpeedBytesPerSecond;
+            if (TotalBytes > DownloadedBytes && remaining < TimeSpan.FromDays(1).TotalSeconds)
+            {
+                parts.Add($"{FormatDuration(remaining)} left");
+            }
+        }
+
+        return string.Join(" · ", parts);
+    }
+
+    internal static string FormatDuration(double seconds)
+    {
+        var span = TimeSpan.FromSeconds(Math.Ceiling(Math.Max(0, seconds)));
+        return span.TotalHours >= 1
+            ? $"{(int)span.TotalHours}:{span.Minutes:00}:{span.Seconds:00}"
+            : $"{span.Minutes}:{span.Seconds:00}";
+    }
 
     public void ApplyHistory(string? title, string? path)
     {
@@ -429,7 +482,7 @@ public sealed partial class DownloadItem : ObservableObject
     private static bool IsTerminal(DownloadStatus status) =>
         status is DownloadStatus.Completed or DownloadStatus.Failed or DownloadStatus.Cancelled;
 
-    private static string FormatBytes(long value)
+    internal static string FormatBytes(long value)
     {
         if (value <= 0)
         {

@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using YtdlFlow.Desktop.Models;
 using YtdlFlow.Desktop.ViewModels;
 
@@ -25,10 +26,50 @@ public sealed partial class MainWindow : Window
             AppWindow.Resize(new Windows.Graphics.SizeInt32(1100, 760));
             AppWindow.Move(new Windows.Graphics.PointInt32(200, 120));
             AppWindow.Closing += OnAppWindowClosing;
+            ApplyDarkTitleBar(AppWindow);
         }
 
         StartInitialization();
     }
+
+    // The content is always dark; without this the caption bar stays light on a light-theme system.
+    private static void ApplyDarkTitleBar(AppWindow window)
+    {
+        if (!AppWindowTitleBar.IsCustomizationSupported())
+        {
+            return;
+        }
+
+        var background = Windows.UI.Color.FromArgb(255, 0x08, 0x08, 0x0D);
+        var raised = Windows.UI.Color.FromArgb(255, 0x1A, 0x1A, 0x24);
+        var text = Windows.UI.Color.FromArgb(255, 0xE2, 0xE8, 0xF0);
+        var muted = Windows.UI.Color.FromArgb(255, 0xA6, 0xB5, 0xCC);
+        var titleBar = window.TitleBar;
+        titleBar.BackgroundColor = background;
+        titleBar.ForegroundColor = text;
+        titleBar.InactiveBackgroundColor = background;
+        titleBar.InactiveForegroundColor = muted;
+        titleBar.ButtonBackgroundColor = background;
+        titleBar.ButtonForegroundColor = text;
+        titleBar.ButtonHoverBackgroundColor = raised;
+        titleBar.ButtonHoverForegroundColor = text;
+        titleBar.ButtonPressedBackgroundColor = raised;
+        titleBar.ButtonPressedForegroundColor = muted;
+        titleBar.ButtonInactiveBackgroundColor = background;
+        titleBar.ButtonInactiveForegroundColor = muted;
+    }
+
+    private async void UrlTextBox_KeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == Windows.System.VirtualKey.Enter && ViewModel.ProbeEnabled)
+        {
+            e.Handled = true;
+            await ViewModel.ProbeAsync();
+        }
+    }
+
+    private void ClearFinishedButton_Click(object sender, RoutedEventArgs e) =>
+        ViewModel.ClearFinishedDownloads();
 
     private async void StartInitialization()
     {

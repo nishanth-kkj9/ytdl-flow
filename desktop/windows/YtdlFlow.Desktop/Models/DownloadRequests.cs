@@ -116,6 +116,18 @@ public sealed class DownloadHistoryRecord
 
     public bool CanOpenFile => !string.IsNullOrWhiteSpace(FilePath);
 
+    [JsonIgnore]
+    public string SummaryDisplay =>
+        string.Join(
+            " · ",
+            new[]
+            {
+                OptionLabels.For(Type),
+                OptionLabels.For(Format),
+                Size is > 0 ? DownloadItem.FormatBytes(Size.Value) : null,
+                Duration is > 0 and < 604800 ? DownloadItem.FormatDuration(Duration.Value) : null,
+            }.Where(value => !string.IsNullOrWhiteSpace(value)));
+
     public string Summary =>
         string.Join(
             " | ",

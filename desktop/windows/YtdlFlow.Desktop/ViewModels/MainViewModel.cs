@@ -41,7 +41,10 @@ public partial class MainViewModel : ObservableObject
         _eventClient.ConnectionStateChanged += OnConnectionStateChanged;
         _eventClient.EventReceived += OnEngineEvent;
         _downloadQueue.CollectionChanged += (_, _) =>
+        {
             OnPropertyChanged(nameof(QueueEmptyVisibility));
+            OnPropertyChanged(nameof(QueueHasItemsVisibility));
+        };
         History.CollectionChanged += (_, _) =>
             OnPropertyChanged(nameof(HistoryEmptyVisibility));
     }
@@ -112,6 +115,9 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty]
     private ImageSource? probeThumbnail;
 
+    [ObservableProperty]
+    private bool trimExpanded;
+
     public IReadOnlyList<string> ModeOptions { get; } = ["audio", "video"];
 
     public ObservableCollection<string> FormatOptions { get; } = ["mp3", "opus", "m4a", "aac", "wav"];
@@ -145,6 +151,18 @@ public partial class MainViewModel : ObservableObject
 
     public Visibility QueueEmptyVisibility =>
         Queue.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+    public Visibility QueueHasItemsVisibility =>
+        Queue.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>Removes finished entries from this session's queue. Files and history are kept.</summary>
+    public void ClearFinishedDownloads()
+    {
+        foreach (var item in _downloadQueue.Where(item => !item.IsActive).ToList())
+        {
+            _downloadQueue.Remove(item);
+        }
+    }
 
     public Visibility HistoryEmptyVisibility =>
         !IsLoadingHistory &&
@@ -299,7 +317,7 @@ public partial class MainViewModel : ObservableObject
             MetadataTitle = title;
             MetadataDetails = string.Join(
                 Environment.NewLine,
-                new[] { uploader, duration, metadataUrl }.Where(value => !string.IsNullOrWhiteSpace(value)));
+                new[] { uploader, duration }.Where(value => !string.IsNullOrWhiteSpace(value)));
             ProbeThumbnail = CreateSafeThumbnail(thumbnailUrl);
             StatusMessage = "Metadata probe completed successfully.";
         }
@@ -397,6 +415,8 @@ public partial class MainViewModel : ObservableObject
 
         if (!TryParseTrimWindow(out var trimStart, out var trimEnd, out var trimError))
         {
+            // The fields sit in a collapsed section; open it so the error has context.
+            TrimExpanded = true;
             ErrorMessage = trimError;
             return;
         }
